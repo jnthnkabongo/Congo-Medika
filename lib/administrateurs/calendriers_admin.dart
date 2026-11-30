@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:frontend/services/appointments_service.dart';
+import 'package:frontend/services/patients_service.dart';
 import 'package:frontend/pages/appointment_form.dart';
 import '../theme/app_theme.dart';
 
@@ -12,9 +13,14 @@ class CalendriersAdmin extends StatefulWidget {
 
 class _CalendriersAdminState extends State<CalendriersAdmin> {
   List<Map<String, dynamic>> _appointments = [];
+  List<Map<String, dynamic>> _patients = [];
   bool _isLoading = true;
+  bool _isLoadingPatients = true;
   String _searchQuery = '';
+  String _patientSearchQuery = '';
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _patientSearchController =
+      TextEditingController();
 
   @override
   void initState() {
@@ -24,12 +30,19 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
         _searchQuery = _searchController.text;
       });
     });
+    _patientSearchController.addListener(() {
+      setState(() {
+        _patientSearchQuery = _patientSearchController.text;
+      });
+    });
     _loadAppointments();
+    _loadPatients();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _patientSearchController.dispose();
     super.dispose();
   }
 
@@ -54,10 +67,66 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
     }
   }
 
+  Future<void> _loadPatients() async {
+    try {
+      final patients = await PatientsService.getPatients();
+      if (mounted) {
+        setState(() {
+          _patients = patients;
+          _isLoadingPatients = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoadingPatients = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  List<Map<String, dynamic>> get _filteredPatients {
+    if (_patientSearchQuery.isEmpty) return _patients;
+    final query = _patientSearchQuery.toLowerCase();
+    return _patients.where((patient) {
+      final name =
+          '${patient['firstName'] ?? ''} ${patient['lastName'] ?? ''}'
+              .toLowerCase();
+      final email = (patient['email'] ?? '').toString().toLowerCase();
+      final phone = (patient['phone'] ?? '').toString().toLowerCase();
+      return name.contains(query) ||
+          email.contains(query) ||
+          phone.contains(query);
+    }).toList();
+  }
+
   List<Map<String, dynamic>> get _filteredAppointments {
-    if (_searchQuery.isEmpty) return _appointments;
+    // Tri : les rendez-vous les plus récents en haut, les plus anciens en bas
+    final sorted = List<Map<String, dynamic>>.from(_appointments)
+      ..sort((a, b) {
+        final dateA = DateTime.tryParse(
+          a['appointmentDate']?.toString() ?? '',
+        );
+        final dateB = DateTime.tryParse(
+          b['appointmentDate']?.toString() ?? '',
+        );
+        if (dateA == null && dateB == null) return 0;
+        if (dateA == null) return 1;
+        if (dateB == null) return -1;
+        final dateCompare = dateB.compareTo(dateA);
+        if (dateCompare != 0) return dateCompare;
+        // À date égale : comparer les heures de début
+        return (b['startTime']?.toString() ?? '').compareTo(
+          a['startTime']?.toString() ?? '',
+        );
+      });
+
+    if (_searchQuery.isEmpty) return sorted;
     final query = _searchQuery.toLowerCase();
-    return _appointments.where((appointment) {
+    return sorted.where((appointment) {
       final patientName = AppointmentsService.getPatientName(
         appointment,
       ).toLowerCase();
@@ -273,23 +342,42 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        toolbarHeight: AppTheme.adaptiveToolbarHeight(context),
-        //backgroundColor: const Color(0xFF8D3188),
-        backgroundColor: const Color(0xFFF1EFF1),
-        elevation: 0,
-        title: const Text(
-          'Rendez-vous',
-          style: TextStyle(
-            color: Color(0xFF8D3188),
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          toolbarHeight: AppTheme.adaptiveToolbarHeight(context),
+          //backgroundColor: const Color(0xFF8D3188),
+          backgroundColor: const Color(0xFFF1EFF1),
+          elevation: 0,
+          title: const Text(
+            'Rendez-vous',
+            style: TextStyle(
+              color: Color(0xFF8D3188),
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          bottom: const TabBar(
+            labelColor: Color(0xFF8D3188),
+            unselectedLabelColor: Colors.grey,
+            indicatorColor: Color(0xFF8D3188),
+            tabs: [
+              Tab(text: 'Rendez-vous'),
+              Tab(text: 'Patients'),
+            ],
           ),
         ),
+        body: TabBarView(
+          children: [_buildAppointmentsTab(), _buildPatientsTab()],
+        ),
       ),
-      body: RefreshIndicator(
+    );
+  }
+
+  Widget _buildAppointmentsTab() {
+    return RefreshIndicator(
         onRefresh: _loadAppointments,
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(12),
@@ -376,8 +464,197 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
               ),
           ],
         ),
-          ),
         ),
+    );
+  }
+
+  Widget _buildPatientsTab() {
+    return RefreshIndicator(
+      onRefresh: _loadPatients,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _patientSearchController,
+              decoration: InputDecoration(
+                hintText: 'Rechercher un patient...',
+                hintStyle: TextStyle(color: Colors.grey[400], fontSize: 13),
+                prefixIcon: const Icon(Icons.search, color: Color(0xFF8D3188)),
+                suffixIcon: _patientSearchController.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 20),
+                        onPressed: () => _patientSearchController.clear(),
+                      )
+                    : null,
+                filled: true,
+                fillColor: Colors.grey[100],
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Patients (${_filteredPatients.length})',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey[800],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.refresh, color: Color(0xFF8D3188)),
+                  onPressed: _loadPatients,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            if (_isLoadingPatients)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(40),
+                  child: CircularProgressIndicator(color: Color(0xFF8D3188)),
+                ),
+              )
+            else if (_filteredPatients.isEmpty)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(40),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.people_outline,
+                        size: 48,
+                        color: Colors.grey[400],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Aucun patient trouvé',
+                        style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              ..._filteredPatients.map(
+                (patient) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _buildPatientCard(patient),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPatientCard(Map<String, dynamic> patient) {
+    final name =
+        '${patient['firstName'] ?? ''} ${patient['lastName'] ?? ''}'.trim();
+    final email = patient['email']?.toString() ?? '';
+    final phone = patient['phone']?.toString() ?? '';
+    final status = patient['status']?.toString() ?? '';
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: const Color(0xFF8D3188).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(25),
+            ),
+            child: const Icon(
+              Icons.person,
+              color: Color(0xFF8D3188),
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'Patient' : name,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+                if (email.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      email,
+                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                if (phone.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Row(
+                      children: [
+                        Icon(Icons.phone, size: 10, color: Colors.grey[500]),
+                        const SizedBox(width: 4),
+                        Text(
+                          phone,
+                          style: TextStyle(fontSize: 10, color: Colors.grey[500]),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (status.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: status == 'active'
+                    ? Colors.green.withValues(alpha: 0.1)
+                    : Colors.orange.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                status,
+                style: TextStyle(
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                  color: status == 'active' ? Colors.green : Colors.orange,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 

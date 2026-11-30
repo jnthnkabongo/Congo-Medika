@@ -7,6 +7,7 @@ import 'package:record/record.dart';
 import 'package:frontend/services/websocket_service.dart';
 import 'package:frontend/services/auth_service.dart';
 import 'package:frontend/services/messages_service.dart';
+import 'package:frontend/services/teleconsultations_service.dart';
 import 'package:frontend/config/app_config.dart';
 import 'appel_en_cours.dart';
 import '../theme/app_theme.dart';
@@ -93,6 +94,41 @@ class _ChatsState extends State<Chats> {
         _userRole = user['role'];
       });
 
+      // Garde d'accès : vérifier que cette téléconsultation appartient
+      // bien à l'utilisateur avant de rejoindre la room. Sinon les
+      // envois seraient refusés par le backend ("Accès non autorisé").
+      try {
+        final tc = await TeleconsultationsService.getTeleconsultationById(
+          widget.teleconsultationId,
+        );
+        final myId = int.tryParse(
+          (user['id'] ?? user['sub'] ?? '').toString(),
+        );
+        final tcPatientId = int.tryParse(tc['patientId']?.toString() ?? '');
+        final tcDoctorId = int.tryParse(tc['doctorId']?.toString() ?? '');
+        final isMember =
+            (user['role'] == 'patient' && tcPatientId == myId) ||
+            (user['role'] == 'doctor' && tcDoctorId == myId);
+        if (!isMember) {
+          debugPrint(
+            '[Chats] Accès refusé : tc=${widget.teleconsultationId} '
+            'n\'appartient pas à user=$myId (${user['role']})',
+          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Conversation inaccessible'),
+                backgroundColor: Colors.red,
+              ),
+            );
+            Navigator.pop(context);
+          }
+          return;
+        }
+      } catch (e) {
+        debugPrint('[Chats] ERREUR vérification accès: $e');
+      }
+
       // Annuler les anciens listeners (ex: bouton "Reconnecter")
       // avant de réécouter, sinon on dupliquerait les abonnements.
       _cancelSubscriptions();
@@ -170,19 +206,20 @@ class _ChatsState extends State<Chats> {
                 for (final h in history) {
                   merged[h['id']?.toString() ?? h['uuid'].toString()] = h;
                 }
-                _messages = [
-                  ...merged.values,
-                  ..._messages.where((m) => m['_pending'] == true),
-                ]..sort((a, b) {
-                    final ta = DateTime.tryParse(
-                      a['createdAt']?.toString() ?? '',
-                    );
-                    final tb = DateTime.tryParse(
-                      b['createdAt']?.toString() ?? '',
-                    );
-                    if (ta == null || tb == null) return 0;
-                    return ta.compareTo(tb);
-                  });
+                _messages =
+                    [
+                      ...merged.values,
+                      ..._messages.where((m) => m['_pending'] == true),
+                    ]..sort((a, b) {
+                      final ta = DateTime.tryParse(
+                        a['createdAt']?.toString() ?? '',
+                      );
+                      final tb = DateTime.tryParse(
+                        b['createdAt']?.toString() ?? '',
+                      );
+                      if (ta == null || tb == null) return 0;
+                      return ta.compareTo(tb);
+                    });
               });
               _scrollToBottom();
             }
@@ -227,9 +264,7 @@ class _ChatsState extends State<Chats> {
   /// ou recus pendant le chargement.
   Future<void> _refreshMessages() async {
     try {
-      final history = await MessagesService.getMessagesByRoomId(
-        widget.roomId,
-      );
+      final history = await MessagesService.getMessagesByRoomId(widget.roomId);
       if (!mounted) return;
       setState(() {
         final merged = <String, Map<String, dynamic>>{};
@@ -240,15 +275,14 @@ class _ChatsState extends State<Chats> {
         for (final h in history) {
           merged[h['id']?.toString() ?? h['uuid'].toString()] = h;
         }
-        _messages = [
-          ...merged.values,
-          ..._messages.where((m) => m['_pending'] == true),
-        ]..sort((a, b) {
-            final ta = DateTime.tryParse(a['createdAt']?.toString() ?? '');
-            final tb = DateTime.tryParse(b['createdAt']?.toString() ?? '');
-            if (ta == null || tb == null) return 0;
-            return ta.compareTo(tb);
-          });
+        _messages =
+            [...merged.values, ..._messages.where((m) => m['_pending'] == true)]
+              ..sort((a, b) {
+                final ta = DateTime.tryParse(a['createdAt']?.toString() ?? '');
+                final tb = DateTime.tryParse(b['createdAt']?.toString() ?? '');
+                if (ta == null || tb == null) return 0;
+                return ta.compareTo(tb);
+              });
       });
     } catch (e) {
       debugPrint('[Chats] ERREUR refresh historique: $e');
@@ -538,6 +572,9 @@ class _ChatsState extends State<Chats> {
     _recordingTimer?.cancel();
     _audioRecorder.dispose();
     _cancelSubscriptions();
+    // Quitter la room Socket.IO : sinon le socket reste membre et
+    // continue de recevoir les messages de cette conversation.
+    _wsService.leaveRoom(widget.roomId);
     _messageController.dispose();
     _scrollController.dispose();
     // NE PAS appeler _wsService.dispose() : c'est un singleton partagé,
@@ -547,19 +584,261 @@ class _ChatsState extends State<Chats> {
   }
 
   @override
+  // Widget build(BuildContext context) {
+  //   return Scaffold(
+  //     backgroundColor: Colors.grey[100],
+  //     appBar: AppBar(
+  //       toolbarHeight: AppTheme.adaptiveToolbarHeight(context),
+  //       backgroundColor: const Color(0xFF8D3188),
+  //       elevation: 0,
+  //       leading: IconButton(
+  //         icon: const Icon(Icons.arrow_back, color: Colors.white),
+  //         onPressed: () {
+  //           Navigator.pop(context);
+  //         },
+  //       ),
+  //       title: Row(
+  //         children: [
+  //           Container(
+  //             width: 30,
+  //             height: 30,
+  //             decoration: BoxDecoration(
+  //               color: Colors.white,
+  //               borderRadius: BorderRadius.circular(20),
+  //             ),
+  //             child: ClipOval(
+  //               child: Image.asset(
+  //                 'assets/images/logo-congo-medika-1.webp',
+  //                 fit: BoxFit.cover,
+  //               ),
+  //             ),
+  //           ),
+  //           const SizedBox(width: 8),
+  //           Expanded(
+  //             child: Column(
+  //               crossAxisAlignment: CrossAxisAlignment.start,
+  //               children: [
+  //                 Text(
+  //                   widget.doctorName,
+  //                   style: TextStyle(
+  //                     color: Colors.white,
+  //                     fontSize: 12,
+  //                     fontWeight: FontWeight.bold,
+  //                   ),
+  //                   overflow: TextOverflow.ellipsis,
+  //                 ),
+  //                 Row(
+  //                   children: [
+  //                     Container(
+  //                       width: 8,
+  //                       height: 8,
+  //                       decoration: BoxDecoration(
+  //                         color: _isConnected ? Colors.green : Colors.red,
+  //                         shape: BoxShape.circle,
+  //                       ),
+  //                     ),
+  //                     const SizedBox(width: 6),
+  //                     Flexible(
+  //                       child: Text(
+  //                         _isConnected ? 'En ligne' : 'Hors ligne',
+  //                         style: TextStyle(color: Colors.white70, fontSize: 10),
+  //                         overflow: TextOverflow.ellipsis,
+  //                       ),
+  //                     ),
+  //                   ],
+  //                 ),
+  //               ],
+  //             ),
+  //           ),
+  //         ],
+  //       ),
+  //       actions: [
+  //         IconButton(
+  //           icon: const Icon(Icons.call, color: Colors.white),
+  //           onPressed: () => _startCall(video: false),
+  //         ),
+  //         IconButton(
+  //           icon: const Icon(Icons.videocam, color: Colors.white),
+  //           onPressed: () => _startCall(video: true),
+  //         ),
+  //       ],
+  //     ),
+  //     body: Column(
+  //       children: [
+  //         if (_isLoading)
+  //           const Center(child: CircularProgressIndicator())
+  //         else if (!_isConnected)
+  //           Center(
+  //             child: Column(
+  //               mainAxisAlignment: MainAxisAlignment.center,
+  //               children: [
+  //                 const Icon(Icons.wifi_off, size: 48, color: Colors.grey),
+  //                 const SizedBox(height: 16),
+  //                 const Text('Connexion perdue'),
+  //                 TextButton(
+  //                   onPressed: _initializeWebSocket,
+  //                   child: const Text('Reconnecter'),
+  //                 ),
+  //               ],
+  //             ),
+  //           )
+  //         else
+  //           Expanded(
+  //             child: _messages.isEmpty
+  //                 ? Center(
+  //                     child: Column(
+  //                       mainAxisAlignment: MainAxisAlignment.center,
+  //                       children: [
+  //                         ClipOval(
+  //                           child: Image.asset(
+  //                             'assets/images/logo-congo-medika-1.webp',
+  //                             width: 64,
+  //                             height: 64,
+  //                             fit: BoxFit.cover,
+  //                           ),
+  //                         ),
+  //                         const SizedBox(height: 16),
+  //                         Text(
+  //                           'Aucun message',
+  //                           style: TextStyle(color: Colors.grey[500]),
+  //                         ),
+  //                       ],
+  //                     ),
+  //                   )
+  //                 : RefreshIndicator(
+  //                     onRefresh: _refreshMessages,
+  //                     child: ListView.builder(
+  //                       controller: _scrollController,
+  //                     padding: const EdgeInsets.all(16),
+  //                     itemCount: _messages.length,
+  //                     itemBuilder: (context, index) {
+  //                       final message = _messages[index];
+  //                       final isAudio =
+  //                           message['type'] == 'audio' ||
+  //                           message['audioUrl'] != null;
+  //                       if (isAudio) {
+  //                         return _AudioMessageBubble(
+  //                           audioUrl: _resolveAudioUrl(
+  //                             message['audioUrl']?.toString(),
+  //                           ),
+  //                           durationSeconds:
+  //                               message['audioDuration'] is int
+  //                               ? message['audioDuration'] as int
+  //                               : int.tryParse(
+  //                                   message['audioDuration']?.toString() ??
+  //                                       '',
+  //                                 ),
+  //                           isSent: message['senderType'] == _userRole,
+  //                           time: _formatTime(message['createdAt']),
+  //                           pending: message['_pending'] == true,
+  //                         );
+  //                       }
+  //                       return _buildMessageBubble(
+  //                         message['content'] as String? ?? '',
+  //                         message['senderType'] == _userRole,
+  //                         _formatTime(message['createdAt']),
+  //                       );
+  //                     },
+  //                     ),
+  //                   ),
+  //           ),
+  //         Container(
+  //           padding: const EdgeInsets.all(16),
+  //           decoration: BoxDecoration(
+  //             color: Colors.white,
+  //             boxShadow: [
+  //               BoxShadow(
+  //                 color: Colors.grey.withValues(alpha: 0.2),
+  //                 blurRadius: 10,
+  //                 offset: const Offset(0, -5),
+  //               ),
+  //             ],
+  //           ),
+  //           child: _isRecording
+  //               ? _buildRecordingBar()
+  //               : _isSendingAudio
+  //               ? const Padding(
+  //                   padding: EdgeInsets.symmetric(vertical: 8),
+  //                   child: Center(
+  //                     child: SizedBox(
+  //                       width: 24,
+  //                       height: 24,
+  //                       child: CircularProgressIndicator(strokeWidth: 2),
+  //                     ),
+  //                   ),
+  //                 )
+  //               : Row(
+  //             children: [
+  //               Container(
+  //                 decoration: BoxDecoration(
+  //                   color: _isConnected
+  //                       ? Colors.grey[200]
+  //                       : Colors.grey[300],
+  //                   borderRadius: BorderRadius.circular(20),
+  //                 ),
+  //                 child: IconButton(
+  //                   icon: Icon(
+  //                     Icons.mic,
+  //                     color: _isConnected ? Colors.black87 : Colors.grey,
+  //                   ),
+  //                   onPressed: _isConnected ? _toggleRecording : null,
+  //                 ),
+  //               ),
+  //               const SizedBox(width: 12),
+  //               Expanded(
+  //                 child: TextField(
+  //                   controller: _messageController,
+  //                   decoration: InputDecoration(
+  //                     hintText: 'Écrivez votre message...',
+  //                     border: OutlineInputBorder(
+  //                       borderRadius: BorderRadius.circular(24),
+  //                       borderSide: BorderSide.none,
+  //                     ),
+  //                     filled: true,
+  //                     fillColor: Colors.grey[100],
+  //                     contentPadding: const EdgeInsets.symmetric(
+  //                       horizontal: 20,
+  //                       vertical: 12,
+  //                     ),
+  //                   ),
+  //                   onSubmitted: (_) => _sendMessage(),
+  //                 ),
+  //               ),
+  //               const SizedBox(width: 12),
+  //               Container(
+  //                 decoration: BoxDecoration(
+  //                   color: const Color(0xFF8D3188),
+  //                   borderRadius: BorderRadius.circular(20),
+  //                 ),
+  //                 child: IconButton(
+  //                   icon: const Icon(Icons.send, color: Colors.white),
+  //                   onPressed: _sendMessage,
+  //                 ),
+  //               ),
+  //             ],
+  //           ),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey[100],
+
       appBar: AppBar(
         toolbarHeight: AppTheme.adaptiveToolbarHeight(context),
         backgroundColor: const Color(0xFF8D3188),
         elevation: 0,
+
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () {
             Navigator.pop(context);
           },
         ),
+
         title: Row(
           children: [
             Container(
@@ -583,7 +862,7 @@ class _ChatsState extends State<Chats> {
                 children: [
                   Text(
                     widget.doctorName,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -604,7 +883,10 @@ class _ChatsState extends State<Chats> {
                       Flexible(
                         child: Text(
                           _isConnected ? 'En ligne' : 'Hors ligne',
-                          style: TextStyle(color: Colors.white70, fontSize: 10),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 10,
+                          ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -615,6 +897,7 @@ class _ChatsState extends State<Chats> {
             ),
           ],
         ),
+
         actions: [
           IconButton(
             icon: const Icon(Icons.call, color: Colors.white),
@@ -626,162 +909,176 @@ class _ChatsState extends State<Chats> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          if (_isLoading)
-            const Center(child: CircularProgressIndicator())
-          else if (!_isConnected)
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.wifi_off, size: 48, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  const Text('Connexion perdue'),
-                  TextButton(
-                    onPressed: _initializeWebSocket,
-                    child: const Text('Reconnecter'),
+
+      // Le contenu respecte les zones système.
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            if (_isLoading)
+              const Expanded(child: Center(child: CircularProgressIndicator()))
+            else if (!_isConnected)
+              Expanded(
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.wifi_off, size: 48, color: Colors.grey),
+                      const SizedBox(height: 16),
+                      const Text('Connexion perdue'),
+                      TextButton(
+                        onPressed: _initializeWebSocket,
+                        child: const Text('Reconnecter'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: _messages.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            ClipOval(
+                              child: Image.asset(
+                                'assets/images/logo-congo-medika-1.webp',
+                                width: 64,
+                                height: 64,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Aucun message',
+                              style: TextStyle(color: Colors.grey[500]),
+                            ),
+                          ],
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _refreshMessages,
+                        child: ListView.builder(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.all(16),
+                          itemCount: _messages.length,
+                          itemBuilder: (context, index) {
+                            final message = _messages[index];
+
+                            final isAudio =
+                                message['type'] == 'audio' ||
+                                message['audioUrl'] != null;
+
+                            if (isAudio) {
+                              return _AudioMessageBubble(
+                                audioUrl: _resolveAudioUrl(
+                                  message['audioUrl']?.toString(),
+                                ),
+                                durationSeconds: message['audioDuration'] is int
+                                    ? message['audioDuration'] as int
+                                    : int.tryParse(
+                                        message['audioDuration']?.toString() ??
+                                            '',
+                                      ),
+                                isSent: message['senderType'] == _userRole,
+                                time: _formatTime(message['createdAt']),
+                                pending: message['_pending'] == true,
+                              );
+                            }
+
+                            return _buildMessageBubble(
+                              message['content'] as String? ?? '',
+                              message['senderType'] == _userRole,
+                              _formatTime(message['createdAt']),
+                            );
+                          },
+                        ),
+                      ),
+              ),
+
+            // Zone de saisie toujours au-dessus de la navigation système.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.grey.withValues(alpha: 0.2),
+                    blurRadius: 10,
+                    offset: const Offset(0, -5),
                   ),
                 ],
               ),
-            )
-          else
-            Expanded(
-              child: _messages.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ClipOval(
-                            child: Image.asset(
-                              'assets/images/logo-congo-medika-1.webp',
-                              width: 64,
-                              height: 64,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Aucun message',
-                            style: TextStyle(color: Colors.grey[500]),
-                          ),
-                        ],
+              child: _isRecording
+                  ? _buildRecordingBar()
+                  : _isSendingAudio
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Center(
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
                       ),
                     )
-                  : RefreshIndicator(
-                      onRefresh: _refreshMessages,
-                      child: ListView.builder(
-                        controller: _scrollController,
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _messages.length,
-                      itemBuilder: (context, index) {
-                        final message = _messages[index];
-                        final isAudio =
-                            message['type'] == 'audio' ||
-                            message['audioUrl'] != null;
-                        if (isAudio) {
-                          return _AudioMessageBubble(
-                            audioUrl: _resolveAudioUrl(
-                              message['audioUrl']?.toString(),
+                  : Row(
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            color: _isConnected
+                                ? Colors.grey[200]
+                                : Colors.grey[300],
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: IconButton(
+                            icon: Icon(
+                              Icons.mic,
+                              color: _isConnected
+                                  ? Colors.black87
+                                  : Colors.grey,
                             ),
-                            durationSeconds:
-                                message['audioDuration'] is int
-                                ? message['audioDuration'] as int
-                                : int.tryParse(
-                                    message['audioDuration']?.toString() ??
-                                        '',
-                                  ),
-                            isSent: message['senderType'] == _userRole,
-                            time: _formatTime(message['createdAt']),
-                            pending: message['_pending'] == true,
-                          );
-                        }
-                        return _buildMessageBubble(
-                          message['content'] as String? ?? '',
-                          message['senderType'] == _userRole,
-                          _formatTime(message['createdAt']),
-                        );
-                      },
-                      ),
+                            onPressed: _isConnected ? _toggleRecording : null,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _messageController,
+                            decoration: InputDecoration(
+                              hintText: 'Écrivez votre message...',
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(24),
+                                borderSide: BorderSide.none,
+                              ),
+                              filled: true,
+                              fillColor: Colors.grey[100],
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                            ),
+                            onSubmitted: (_) => _sendMessage(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF8D3188),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: IconButton(
+                            icon: const Icon(Icons.send, color: Colors.white),
+                            onPressed: _sendMessage,
+                          ),
+                        ),
+                      ],
                     ),
             ),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.grey.withValues(alpha: 0.2),
-                  blurRadius: 10,
-                  offset: const Offset(0, -5),
-                ),
-              ],
-            ),
-            child: _isRecording
-                ? _buildRecordingBar()
-                : _isSendingAudio
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Center(
-                      child: SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  )
-                : Row(
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    color: _isConnected
-                        ? Colors.grey[200]
-                        : Colors.grey[300],
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.mic,
-                      color: _isConnected ? Colors.black87 : Colors.grey,
-                    ),
-                    onPressed: _isConnected ? _toggleRecording : null,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _messageController,
-                    decoration: InputDecoration(
-                      hintText: 'Écrivez votre message...',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor: Colors.grey[100],
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                    ),
-                    onSubmitted: (_) => _sendMessage(),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF8D3188),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: IconButton(
-                    icon: const Icon(Icons.send, color: Colors.white),
-                    onPressed: _sendMessage,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -987,6 +1284,11 @@ class _AudioMessageBubbleState extends State<_AudioMessageBubble> {
       }
     } catch (e) {
       debugPrint('[AudioBubble] Erreur lecture: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Lecture audio impossible: $e')));
+      }
     }
   }
 
@@ -1000,10 +1302,7 @@ class _AudioMessageBubbleState extends State<_AudioMessageBubble> {
   Widget build(BuildContext context) {
     final isSent = widget.isSent;
     final progress = _duration.inMilliseconds > 0
-        ? (_position.inMilliseconds / _duration.inMilliseconds).clamp(
-            0.0,
-            1.0,
-          )
+        ? (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0)
         : 0.0;
 
     return Padding(
@@ -1077,9 +1376,7 @@ class _AudioMessageBubbleState extends State<_AudioMessageBubble> {
                       '${_fmt(_position)} / ${_fmt(_duration)}',
                       style: TextStyle(
                         fontSize: 10,
-                        color: isSent
-                            ? Colors.white70
-                            : Colors.grey[600],
+                        color: isSent ? Colors.white70 : Colors.grey[600],
                       ),
                     ),
                   ],

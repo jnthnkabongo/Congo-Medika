@@ -44,12 +44,10 @@ class MessagesService {
 
     final data = jsonDecode(response.body);
     if (response.statusCode == 200 || response.statusCode == 201) {
-      final path = data['url'] as String;
-      // Le backend renvoie un chemin relatif (/uploads/...) : on le
-      // préfixe avec l'origine de l'API.
-      return path.startsWith('http')
-          ? path
-          : '${AppConfig.apiBaseUrl}$path';
+      // On stocke le chemin relatif (/uploads/...) : il est portable
+      // entre environnements et sera préfixé par l'URL de l'API au
+      // moment de la lecture (_resolveAudioUrl dans chats.dart).
+      return data['url'] as String;
     }
     throw Exception(
       data['message'] ?? 'Erreur lors de l\'upload du message audio',

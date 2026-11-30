@@ -344,6 +344,33 @@ class _MotDePasseOublieState extends State<MotDePasseOublie> {
                             ),
                           ),
                         ],
+
+                        Align(
+                          alignment: Alignment.center,
+                          child: Column(
+                            children: [
+                              const SizedBox(height: 7),
+                              TextButton(
+                                onPressed: () {
+                                  Navigator.pushReplacement(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => const Login(),
+                                    ),
+                                  );
+                                },
+                                child: const Text(
+                                  'Retour à la connexion',
+                                  style: TextStyle(
+                                    color: Color(0xFF8D3188),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),

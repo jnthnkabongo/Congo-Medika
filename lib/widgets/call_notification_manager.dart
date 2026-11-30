@@ -196,6 +196,12 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
         debugPrint('[CallNotificationManager] ERREUR WebSocket: $error');
       });
 
+      // Rappel automatique : la cible d'un appel manqué vient de se connecter
+      _webSocketService.onTargetOnline.listen((data) {
+        debugPrint('[CallNotificationManager] Cible de nouveau en ligne: $data');
+        _showTargetOnlineDialog(data);
+      });
+
       // Si l'appelant raccroche pendant que la boîte de dialogue/notification sonne
       _webSocketService.onCallEnded.listen((data) {
         if (_incomingCallData != null) {
@@ -322,16 +328,37 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
       final tc = await TeleconsultationsService.getTeleconsultationById(
         teleconsultationId,
       );
+      // Garde d'accès : ne pas ouvrir une conversation qui n'appartient
+      // pas à l'utilisateur (sinon les envois seront refusés côté WS).
+      final user = await AuthService.getDonneesUser(AuthService.userKey);
+      final myId = int.tryParse(
+        (user?['id'] ?? user?['sub'] ?? '').toString(),
+      );
+      final myRole = user?['role']?.toString();
+      final tcPatientId = int.tryParse(tc['patientId']?.toString() ?? '');
+      final tcDoctorId = int.tryParse(tc['doctorId']?.toString() ?? '');
+      final isMember =
+          (myRole == 'patient' && tcPatientId == myId) ||
+          (myRole == 'doctor' && tcDoctorId == myId);
+      if (!isMember) {
+        debugPrint(
+          '[CallNotificationManager] Notification message ignorée : '
+          'roomId=$roomId n\'appartient pas à user=$myId ($myRole)',
+        );
+        return;
+      }
+
       final firstName = tc['doctor']?['firstName']?.toString() ?? '';
       final lastName = tc['doctor']?['lastName']?.toString() ?? '';
       final fullName = '$firstName $lastName'.trim();
       if (fullName.isNotEmpty) doctorName = 'Dr. $fullName';
-      doctorId = int.tryParse(tc['doctorId']?.toString() ?? '');
-      patientId = int.tryParse(tc['patientId']?.toString() ?? '');
+      doctorId = tcDoctorId;
+      patientId = tcPatientId;
     } catch (e) {
       debugPrint(
         '[CallNotificationManager] Téléconsultation introuvable pour notification: $e',
       );
+      return;
     }
 
     navigatorKey.currentState?.push(
@@ -344,6 +371,58 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
           patientId: patientId,
         ),
       ),
+    );
+  }
+
+  /// La cible d'un appel manqué (médecin/patient hors ligne) vient de se
+  /// connecter : proposer de relancer l'appel immédiatement.
+  void _showTargetOnlineDialog(Map<String, dynamic> data) {
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+
+    final targetName =
+        (data['targetName']?.toString().isNotEmpty ?? false)
+            ? data['targetName'].toString()
+            : 'Votre correspondant';
+    final isDoctor = data['targetUserRole'] == 'doctor';
+    final displayName = isDoctor ? 'Dr. $targetName' : targetName;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text('Correspondant en ligne'),
+          content: Text('$displayName est maintenant en ligne.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Plus tard'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                navigatorKey.currentState?.push(
+                  MaterialPageRoute(
+                    builder: (context) => AppelEnCours(
+                      teleconsultationId:
+                          data['teleconsultationId']?.toString(),
+                      targetUserId: data['targetUserId']?.toString(),
+                      targetUserRole: data['targetUserRole']?.toString(),
+                      isCaller: true,
+                      callType: data['callType']?.toString() ?? 'audio',
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.call, size: 18),
+              label: const Text('Appeler'),
+            ),
+          ],
+        );
+      },
     );
   }
 

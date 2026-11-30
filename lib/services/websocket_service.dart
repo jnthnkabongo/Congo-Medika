@@ -54,6 +54,12 @@ class WebSocketService {
   final _callEndedController =
       StreamController<Map<String, dynamic>>.broadcast();
 
+  // Cible d'appel hors ligne / de nouveau en ligne
+  final _targetOfflineController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final _targetOnlineController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
   // Getters pour les streams
   Stream<Map<String, dynamic>> get onMessage => _messageController.stream;
   Stream<bool> get onConnectionChanged => _connectionController.stream;
@@ -71,6 +77,10 @@ class WebSocketService {
   Stream<Map<String, dynamic>> get onIceCandidate =>
       _iceCandidateController.stream;
   Stream<Map<String, dynamic>> get onCallEnded => _callEndedController.stream;
+  Stream<Map<String, dynamic>> get onTargetOffline =>
+      _targetOfflineController.stream;
+  Stream<Map<String, dynamic>> get onTargetOnline =>
+      _targetOnlineController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
   bool get isWebRTCConnected => _webrtcSocket?.connected ?? false;
@@ -281,9 +291,20 @@ class WebSocketService {
         _callEndedController.add(Map<String, dynamic>.from(data));
       });
 
+      _webrtcSocket!.on('targetOnline', (data) {
+        debugPrint('[WebSocket] targetOnline reçu: $data');
+        _targetOnlineController.add(Map<String, dynamic>.from(data));
+      });
+
       _webrtcSocket!.on('error', (data) {
         debugPrint('[WebSocket] ERREUR événement WebRTC: $data');
         debugPrint('[WebSocket] Type d\'erreur: ${data.runtimeType}');
+        // Erreur ciblée : la cible de l'appel est hors ligne.
+        // Routée vers onTargetOffline (et non onError) pour un message dédié.
+        if (data is Map && data['code'] == 'TARGET_OFFLINE') {
+          _targetOfflineController.add(Map<String, dynamic>.from(data));
+          return;
+        }
         _errorController.add(data['message'] ?? data.toString());
       });
 
@@ -307,6 +328,13 @@ class WebSocketService {
       throw Exception('WebSocket non connecté');
     }
     _socket!.emit('joinRoom', {'roomId': roomId});
+  }
+
+  // Quitter une room : sans ça le socket reste membre de toutes les
+  // rooms ouvertes et continue de recevoir leurs messages.
+  void leaveRoom(String roomId) {
+    if (_socket == null || !_socket!.connected) return;
+    _socket!.emit('leaveRoom', {'roomId': roomId});
   }
 
   // Envoyer un message texte

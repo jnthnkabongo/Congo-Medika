@@ -224,6 +224,15 @@ class _AppelEnCoursState extends State<AppelEnCours> {
         _showError('Erreur WebSocket: $error');
       });
 
+      // Cible hors ligne : le backend a mémorisé l'appel pour un
+      // rappel automatique quand elle se reconnectera
+      _webSocketService.onTargetOffline.listen((data) {
+        debugPrint('[AppelEnCours] Cible hors ligne: $data');
+        _showError(
+          'Le correspondant est hors ligne — vous serez notifié dès qu\'il sera en ligne',
+        );
+      });
+
       setState(() {
         _targetUserId = widget.targetUserId;
       });
@@ -834,7 +843,7 @@ class _AppelEnCoursState extends State<AppelEnCours> {
                         child: _buildCallButton(
                           icon: _isMuted ? Icons.mic_off : Icons.mic,
                           label: _isMuted ? 'Désactivé' : 'Micro',
-                          color: _isMuted ? Colors.white : Colors.blue,
+                          color: _isMuted ? Colors.orange : Colors.blue,
                           onPressed: _toggleMute,
                         ),
                       ),
@@ -844,7 +853,7 @@ class _AppelEnCoursState extends State<AppelEnCours> {
                               ? Icons.volume_up
                               : Icons.volume_off,
                           label: _isSpeakerOn ? 'Haut-parleur' : 'Silencieux',
-                          color: _isSpeakerOn ? Colors.white : Colors.grey,
+                          color: _isSpeakerOn ? Colors.orange : Colors.grey,
                           onPressed: _toggleSpeaker,
                         ),
                       ),
@@ -852,7 +861,7 @@ class _AppelEnCoursState extends State<AppelEnCours> {
                         child: _buildCallButton(
                           icon: Icons.videocam,
                           label: 'Vidéo',
-                          color: Colors.white,
+                          color: Colors.blue,
                           onPressed: _toggleVideo,
                         ),
                       ),
@@ -1011,7 +1020,7 @@ class _AppelEnCoursState extends State<AppelEnCours> {
                       child: _buildCallButton(
                         icon: _isMuted ? Icons.mic_off : Icons.mic,
                         label: _isMuted ? 'Désactivé' : 'Micro',
-                        color: _isMuted ? Colors.white : Colors.blue,
+                        color: _isMuted ? Colors.blue : Colors.orange,
                         onPressed: _toggleMute,
                       ),
                     ),
@@ -1021,7 +1030,7 @@ class _AppelEnCoursState extends State<AppelEnCours> {
                             ? Icons.call_end
                             : Icons.videocam,
                         label: _isCameraEnabled ? 'Mode audio' : 'Caméra ON',
-                        color: _isCameraEnabled ? Colors.white : Colors.blue,
+                        color: _isCameraEnabled ? Colors.blue : Colors.orange,
                         onPressed: _toggleVideo,
                       ),
                     ),
@@ -1029,7 +1038,7 @@ class _AppelEnCoursState extends State<AppelEnCours> {
                       child: _buildCallButton(
                         icon: Icons.flip_camera_ios,
                         label: 'Retourner',
-                        color: Colors.white,
+                        color: Colors.blue,
                         onPressed: _switchCamera,
                       ),
                     ),

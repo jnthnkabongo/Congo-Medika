@@ -24,7 +24,8 @@
     <application
         android:label="Congo Medika"
         android:name="${applicationName}"
-        android:icon="@mipmap/launched_icon">
+        android:icon="@mipmap/launched_icon"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

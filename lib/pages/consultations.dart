@@ -3,6 +3,7 @@ import 'package:frontend/pages/chats.dart';
 import 'package:frontend/services/teleconsultations_service.dart';
 import 'package:frontend/services/auth_service.dart';
 import 'package:frontend/services/doctors_service.dart';
+import 'package:frontend/services/presence_service.dart';
 import 'package:frontend/services/appointments_service.dart';
 import 'dart:convert';
 import '../theme/app_theme.dart';
@@ -20,6 +21,7 @@ class _ConsultationsState extends State<Consultations> {
   List<Map<String, dynamic>> _doctors = [];
   List<Map<String, dynamic>> _filteredDoctors = [];
   List<Map<String, dynamic>> _teleconsultations = [];
+  Set<String> _onlineIds = {};
   bool _isLoadingDoctors = true;
   Map<String, dynamic>? _userData;
 
@@ -74,6 +76,7 @@ class _ConsultationsState extends State<Consultations> {
         _filteredDoctors = doctors;
         _isLoadingDoctors = false;
       });
+      _loadPresence();
     } catch (e) {
       setState(() {
         _isLoadingDoctors = false;
@@ -83,6 +86,18 @@ class _ConsultationsState extends State<Consultations> {
           SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
         );
       }
+    }
+  }
+
+  /// Charge le statut "en ligne" des médecins (socket WebRTC actif).
+  Future<void> _loadPresence() async {
+    final ids = _doctors
+        .map((d) => d['id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toList();
+    final online = await PresenceService.getOnlineIds(ids);
+    if (mounted) {
+      setState(() => _onlineIds = online);
     }
   }
 
@@ -797,23 +812,41 @@ class _ConsultationsState extends State<Consultations> {
         borderRadius: BorderRadius.circular(12),
         child: ListTile(
           contentPadding: const EdgeInsets.all(16),
-          leading: Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: const Color(0xFF8D3188),
-              borderRadius: BorderRadius.circular(25),
-            ),
-            child: Center(
-              child: Text(
-                _getInitials(doctor['firstName'], doctor['lastName']),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+          leading: Stack(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF8D3188),
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                child: Center(
+                  child: Text(
+                    _getInitials(doctor['firstName'], doctor['lastName']),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ),
-            ),
+              if (_onlineIds.contains(doctor['id']?.toString()))
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: Colors.green,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+            ],
           ),
           title: Text(
             'Dr. ${doctor['firstName']} ${doctor['lastName']}',
