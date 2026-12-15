@@ -82,21 +82,19 @@ class _CalendrierState extends State<Calendriers> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.65,
-        minChildSize: 0.5,
-        maxChildSize: 0.65,
-        expand: false,
-        builder: (context, scrollController) => SingleChildScrollView(
-          controller: scrollController,
-          child: Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom,
+      builder: (context) {
+        final mediaQuery = MediaQuery.of(context);
+        return SingleChildScrollView(
+          padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom + 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  mediaQuery.size.height - mediaQuery.viewInsets.bottom - 80,
             ),
             child: const AppointmentForm(isBottomSheet: true),
           ),
-        ),
-      ),
+        );
+      },
     ).then((result) {
       if (result == true && mounted) {
         _loadAppointments();
@@ -112,24 +110,22 @@ class _CalendrierState extends State<Calendriers> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => DraggableScrollableSheet(
-        initialChildSize: 0.65,
-        minChildSize: 0.5,
-        maxChildSize: 0.65,
-        expand: false,
-        builder: (context, scrollController) => SingleChildScrollView(
-          controller: scrollController,
-          child: Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom,
+      builder: (context) {
+        final mediaQuery = MediaQuery.of(context);
+        return SingleChildScrollView(
+          padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom + 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  mediaQuery.size.height - mediaQuery.viewInsets.bottom - 80,
             ),
             child: AppointmentForm(
               appointment: appointment,
               isBottomSheet: true,
             ),
           ),
-        ),
-      ),
+        );
+      },
     ).then((result) {
       if (result == true && mounted) {
         _loadAppointments();
@@ -231,7 +227,7 @@ class _CalendrierState extends State<Calendriers> {
       ),
       builder: (context) => DraggableScrollableSheet(
         initialChildSize: 0.5,
-        minChildSize: 0.4,
+        minChildSize: 0.5,
         maxChildSize: 0.5,
         expand: false,
         builder: (context, scrollController) => SingleChildScrollView(
@@ -519,198 +515,210 @@ class _CalendrierState extends State<Calendriers> {
                     onRefresh: _loadAppointments,
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 8),
 
-                  Text(
-                    'Mes rendez-vous',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.grey[800],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  if (_getFilteredAppointments().isEmpty)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.calendar_today,
-                              size: 64,
-                              color: Colors.grey,
-                            ),
-                            SizedBox(height: 16),
-                            Text(
-                              'Aucun rendez-vous programmé',
-                              style: TextStyle(
-                                fontSize: 16,
-                                color: Colors.grey,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    ..._getFilteredAppointments().map((appointment) {
-                      final doctorName = AppointmentsService.getDoctorName(
-                        appointment,
-                      );
-                      final patientName = AppointmentsService.getPatientName(
-                        appointment,
-                      );
-                      final displayName = _currentUserRole == 'patient'
-                          ? doctorName
-                          : patientName;
-                      final reasonData = appointment['reason'];
-                      final reason = reasonData is String
-                          ? (reasonData.isNotEmpty
-                                ? reasonData
-                                : 'Consultation')
-                          : 'Consultation';
-                      final appointmentDate = appointment['appointmentDate'];
-                      final startTimeData = appointment['startTime'];
-                      final endTimeData = appointment['endTime'];
-
-                      DateTime startTime;
-                      DateTime endTime;
-
-                      // Helper pour parser le temps
-                      DateTime parseTime(dynamic timeData) {
-                        if (timeData is DateTime) {
-                          return timeData;
-                        } else if (timeData is String) {
-                          // Vérifier si c'est au format HH:MM
-                          final timeRegex = RegExp(r'^\d{2}:\d{2}(:\d{2})?$');
-                          if (timeRegex.hasMatch(timeData)) {
-                            // Créer une date avec l'heure
-                            final parts = timeData.split(':');
-                            final hour = int.parse(parts[0]);
-                            final minute = int.parse(parts[1]);
-                            final now = DateTime.now();
-                            return DateTime(
-                              now.year,
-                              now.month,
-                              now.day,
-                              hour,
-                              minute,
-                            );
-                          }
-                          // Essayer de parser comme date complète
-                          try {
-                            return DateTime.parse(timeData);
-                          } catch (e) {
-                            return DateTime.now();
-                          }
-                        } else if (timeData is Map<String, dynamic>) {
-                          final date = timeData['date'];
-                          if (date is String) {
-                            try {
-                              return DateTime.parse(date);
-                            } catch (e) {
-                              return DateTime.now();
-                            }
-                          }
-                        }
-                        return DateTime.now();
-                      }
-
-                      startTime = parseTime(startTimeData);
-                      endTime = parseTime(endTimeData);
-                      final status = appointment['status'];
-                      final statusColor = AppointmentsService.getStatusColor(
-                        status,
-                      );
-                      final formattedDate = AppointmentsService.formatDate(
-                        appointmentDate,
-                      );
-                      final formattedTime =
-                          '${AppointmentsService.formatTime(startTime)} - ${AppointmentsService.formatTime(endTime)}';
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Dismissible(
-                          key: Key(appointment['id']),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 20),
-                            color: Colors.red,
-                            child: const Icon(
-                              Icons.delete,
-                              color: Colors.white,
+                          Text(
+                            'Mes rendez-vous',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey[800],
                             ),
                           ),
-                          confirmDismiss: (direction) async {
-                            final confirm = await showDialog<bool>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('Supprimer le rendez-vous'),
-                                content: const Text(
-                                  'Êtes-vous sûr de vouloir supprimer ce rendez-vous ?',
+                          const SizedBox(height: 16),
+
+                          if (_getFilteredAppointments().isEmpty)
+                            const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(32),
+                                child: Column(
+                                  children: [
+                                    Icon(
+                                      Icons.calendar_today,
+                                      size: 64,
+                                      color: Colors.grey,
+                                    ),
+                                    SizedBox(height: 16),
+                                    Text(
+                                      'Aucun rendez-vous programmé',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        color: Colors.grey,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('Annuler'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    child: const Text(
-                                      'Supprimer',
-                                      style: TextStyle(color: Colors.red),
+                              ),
+                            )
+                          else
+                            ..._getFilteredAppointments().map((appointment) {
+                              final doctorName =
+                                  AppointmentsService.getDoctorName(
+                                    appointment,
+                                  );
+                              final patientName =
+                                  AppointmentsService.getPatientName(
+                                    appointment,
+                                  );
+                              final displayName = _currentUserRole == 'patient'
+                                  ? doctorName
+                                  : patientName;
+                              final reasonData = appointment['reason'];
+                              final reason = reasonData is String
+                                  ? (reasonData.isNotEmpty
+                                        ? reasonData
+                                        : 'Consultation')
+                                  : 'Consultation';
+                              final appointmentDate =
+                                  appointment['appointmentDate'];
+                              final startTimeData = appointment['startTime'];
+                              final endTimeData = appointment['endTime'];
+
+                              DateTime startTime;
+                              DateTime endTime;
+
+                              // Helper pour parser le temps
+                              DateTime parseTime(dynamic timeData) {
+                                if (timeData is DateTime) {
+                                  return timeData;
+                                } else if (timeData is String) {
+                                  // Vérifier si c'est au format HH:MM
+                                  final timeRegex = RegExp(
+                                    r'^\d{2}:\d{2}(:\d{2})?$',
+                                  );
+                                  if (timeRegex.hasMatch(timeData)) {
+                                    // Créer une date avec l'heure
+                                    final parts = timeData.split(':');
+                                    final hour = int.parse(parts[0]);
+                                    final minute = int.parse(parts[1]);
+                                    final now = DateTime.now();
+                                    return DateTime(
+                                      now.year,
+                                      now.month,
+                                      now.day,
+                                      hour,
+                                      minute,
+                                    );
+                                  }
+                                  // Essayer de parser comme date complète
+                                  try {
+                                    return DateTime.parse(timeData);
+                                  } catch (e) {
+                                    return DateTime.now();
+                                  }
+                                } else if (timeData is Map<String, dynamic>) {
+                                  final date = timeData['date'];
+                                  if (date is String) {
+                                    try {
+                                      return DateTime.parse(date);
+                                    } catch (e) {
+                                      return DateTime.now();
+                                    }
+                                  }
+                                }
+                                return DateTime.now();
+                              }
+
+                              startTime = parseTime(startTimeData);
+                              endTime = parseTime(endTimeData);
+                              final status = appointment['status'];
+                              final statusColor =
+                                  AppointmentsService.getStatusColor(status);
+                              final formattedDate =
+                                  AppointmentsService.formatDate(
+                                    appointmentDate,
+                                  );
+                              final formattedTime =
+                                  '${AppointmentsService.formatTime(startTime)} - ${AppointmentsService.formatTime(endTime)}';
+
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Dismissible(
+                                  key: Key(appointment['id']),
+                                  direction: DismissDirection.endToStart,
+                                  background: Container(
+                                    alignment: Alignment.centerRight,
+                                    padding: const EdgeInsets.only(right: 20),
+                                    color: Colors.red,
+                                    child: const Icon(
+                                      Icons.delete,
+                                      color: Colors.white,
                                     ),
                                   ),
-                                ],
-                              ),
-                            );
-                            return confirm == true;
-                          },
-                          onDismissed: (direction) async {
-                            try {
-                              await AppointmentsService.deleteAppointment(
-                                appointment['id'],
-                              );
-                              if (mounted) {
-                                _loadAppointments();
-                              }
-                            } catch (e) {
-                              if (mounted && context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Erreur: $e'),
-                                    backgroundColor: Colors.red,
+                                  confirmDismiss: (direction) async {
+                                    final confirm = await showDialog<bool>(
+                                      context: context,
+                                      builder: (context) => AlertDialog(
+                                        title: const Text(
+                                          'Supprimer le rendez-vous',
+                                        ),
+                                        content: const Text(
+                                          'Êtes-vous sûr de vouloir supprimer ce rendez-vous ?',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context, false),
+                                            child: const Text('Annuler'),
+                                          ),
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context, true),
+                                            child: const Text(
+                                              'Supprimer',
+                                              style: TextStyle(
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    return confirm == true;
+                                  },
+                                  onDismissed: (direction) async {
+                                    try {
+                                      await AppointmentsService.deleteAppointment(
+                                        appointment['id'],
+                                      );
+                                      if (mounted) {
+                                        _loadAppointments();
+                                      }
+                                    } catch (e) {
+                                      if (mounted && context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text('Erreur: $e'),
+                                            backgroundColor: Colors.red,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                                  child: GestureDetector(
+                                    onTap: () =>
+                                        _viewAppointmentDetails(appointment),
+                                    child: _buildAppointmentCard(
+                                      displayName,
+                                      reason,
+                                      formattedDate,
+                                      formattedTime,
+                                      'Cabinet Médical',
+                                      statusColor,
+                                      status,
+                                      appointment,
+                                    ),
                                   ),
-                                );
-                              }
-                            }
-                          },
-                          child: GestureDetector(
-                            onTap: () => _viewAppointmentDetails(appointment),
-                            child: _buildAppointmentCard(
-                              displayName,
-                              reason,
-                              formattedDate,
-                              formattedTime,
-                              'Cabinet Médical',
-                              statusColor,
-                              status,
-                              appointment,
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                      ],
-                    ),
+                                ),
+                              );
+                            }),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -846,9 +854,11 @@ class _CalendrierState extends State<Calendriers> {
             },
             itemBuilder: (context) => [
               if (appointment['paymentStatus'] == 'unpaid' &&
-                  !['cancelled', 'completed', 'no_show'].contains(
-                    appointment['status'],
-                  ))
+                  ![
+                    'cancelled',
+                    'completed',
+                    'no_show',
+                  ].contains(appointment['status']))
                 const PopupMenuItem(
                   value: 'pay',
                   child: Row(

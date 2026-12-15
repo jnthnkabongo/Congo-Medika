@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:frontend/pages/politiques_confidentialite.dart';
 import 'package:frontend/pages/profil_patient.dart';
-import 'package:frontend/pages/paiements.dart';
 import 'package:frontend/services/auth_service.dart';
 import 'package:frontend/services/biometric_service.dart';
-import 'package:frontend/pages/edit_profile_bottom_sheet.dart';
+import 'package:frontend/pages/condition_utilisation.dart';
+import 'package:frontend/pages/contactez_nous.dart';
 import 'package:frontend/auth/login.dart';
 import 'dart:convert';
 import '../theme/app_theme.dart';
@@ -112,21 +113,6 @@ class _ParametresState extends State<Parametres> {
     );
   }
 
-  void _showEditProfile() {
-    if (_userData == null) return;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => EditProfileBottomSheet(userData: _userData!),
-    ).then((result) {
-      if (result == true) {
-        _loadUserData();
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -150,7 +136,7 @@ class _ParametresState extends State<Parametres> {
             ),
 
             GestureDetector(
-              onTap: _userData != null ? _showEditProfile : null,
+              onTap: null,
               child: Container(
                 width: 40,
                 height: 40,
@@ -283,13 +269,6 @@ class _ParametresState extends State<Parametres> {
                             ],
                           ),
                   ),
-                  GestureDetector(
-                    child: const Icon(
-                      Icons.edit,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -308,21 +287,15 @@ class _ParametresState extends State<Parametres> {
                   );
                 },
               ),
-              _buildSettingsItem(
-                'Verrouillage biométrique',
-                Icons.fingerprint,
-                () {},
-                hasSwitch: true,
-                switchValue: _biometricEnabled,
-                switchEnabled: _biometricAvailable,
-                onSwitchChanged: _toggleBiometric,
-              ),
-              _buildSettingsItem('Moyens de paiement', Icons.payment, () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const Paiements()),
-                );
-              }),
+              // _buildSettingsItem(
+              //   'Verrouillage biométrique',
+              //   Icons.fingerprint,
+              //   () {},
+              //   hasSwitch: true,
+              //   switchValue: _biometricEnabled,
+              //   switchEnabled: _biometricAvailable,
+              //   onSwitchChanged: _toggleBiometric,
+              // ),
             ]),
             const SizedBox(height: 16),
 
@@ -352,32 +325,49 @@ class _ParametresState extends State<Parametres> {
             const SizedBox(height: 16),
 
             _buildSettingsSection('Support', [
-              _buildSettingsItem('Centre d\'aide', Icons.help_outline, () {}),
-              _buildSettingsItem(
-                'Contactez-nous',
-                Icons.contact_support,
-                () {},
-              ),
+              // _buildSettingsItem('Centre d\'aide', Icons.help_outline, () {}),
+              _buildSettingsItem('Contactez-nous', Icons.contact_support, () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ContactezNous(),
+                  ),
+                );
+              }),
               _buildSettingsItem(
                 'Conditions d\'utilisation',
                 Icons.description_outlined,
-                () {},
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const ConditionUtilisation(),
+                    ),
+                  );
+                },
               ),
               _buildSettingsItem(
                 'Politique de confidentialité',
                 Icons.privacy_tip_outlined,
-                () {},
+                () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => PolitiquesConfidentialite(),
+                    ),
+                  );
+                },
               ),
             ]),
             const SizedBox(height: 16),
 
             _buildSettingsSection('Autre', [
               _buildSettingsItem('À propos', Icons.info_outline, () {}),
-              _buildSettingsItem(
-                'Noter l\'application',
-                Icons.star_outline,
-                () {},
-              ),
+              // _buildSettingsItem(
+              //   'Noter l\'application',
+              //   Icons.star_outline,
+              //   () {},
+              // ),
             ]),
             const SizedBox(height: 24),
 
