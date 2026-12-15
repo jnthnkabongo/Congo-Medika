@@ -751,22 +751,60 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              AppointmentsService.formatAppointmentStatus(
-                appointment['status'],
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  AppointmentsService.formatAppointmentStatus(
+                    appointment['status'],
+                  ),
+                  style: TextStyle(
+                    fontSize: 8,
+                    fontWeight: FontWeight.bold,
+                    color: statusColor,
+                  ),
+                ),
               ),
-              style: TextStyle(
-                fontSize: 8,
-                fontWeight: FontWeight.bold,
-                color: statusColor,
-              ),
-            ),
+              if (appointment['paymentStatus'] == 'unpaid' ||
+                  appointment['paymentStatus'] == 'paid') ...[
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color:
+                        (appointment['paymentStatus'] == 'paid'
+                                ? Colors.green
+                                : Colors.orange)
+                            .withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    appointment['paymentStatus'] == 'paid'
+                        ? 'Payé'
+                        : 'Impayé',
+                    style: TextStyle(
+                      fontSize: 8,
+                      fontWeight: FontWeight.bold,
+                      color: appointment['paymentStatus'] == 'paid'
+                          ? Colors.green
+                          : Colors.orange,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, color: Colors.grey, size: 20),

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../services/appointments_service.dart';
+import '../services/payments_service.dart';
 import '../services/appointment_reminder_service.dart';
 import '../services/auth_service.dart';
 import 'appointment_form.dart';
+import 'payment_webview.dart';
 import 'dart:convert';
 import '../theme/app_theme.dart';
 
@@ -168,6 +170,53 @@ class _CalendrierState extends State<Calendriers> {
             SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
           );
         }
+      }
+    }
+  }
+
+  /// Reprend le paiement d'un rendez-vous impayé : nouvelle session
+  /// SasPay, ouverture du checkout, puis polling du statut.
+  Future<void> _retryPayment(Map<String, dynamic> appointment) async {
+    try {
+      final result = await PaymentsService.retryAppointmentPayment(
+        appointment['id'].toString(),
+      );
+
+      final checkoutUrl = result['checkoutUrl']?.toString() ?? '';
+      final paymentUuid = result['paymentUuid']?.toString() ?? '';
+      if (checkoutUrl.isEmpty || paymentUuid.isEmpty) {
+        throw Exception('URL de paiement invalide');
+      }
+
+      if (!mounted) return;
+
+      // Page de paiement intégrée : l'utilisateur ne quitte jamais l'app.
+      final paid = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => PaymentWebViewPage(
+            checkoutUrl: checkoutUrl,
+            paymentUuid: paymentUuid,
+          ),
+        ),
+      );
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            paid == true
+                ? 'Paiement confirmé !'
+                : 'Paiement non confirmé — vous pourrez réessayer.',
+          ),
+          backgroundColor: paid == true ? Colors.green : Colors.orange,
+        ),
+      );
+      if (paid == true) _loadAppointments();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
+        );
       }
     }
   }
@@ -790,9 +839,26 @@ class _CalendrierState extends State<Calendriers> {
                 case 'view':
                   _viewAppointmentDetails(appointment);
                   break;
+                case 'pay':
+                  _retryPayment(appointment);
+                  break;
               }
             },
             itemBuilder: (context) => [
+              if (appointment['paymentStatus'] == 'unpaid' &&
+                  !['cancelled', 'completed', 'no_show'].contains(
+                    appointment['status'],
+                  ))
+                const PopupMenuItem(
+                  value: 'pay',
+                  child: Row(
+                    children: [
+                      Icon(Icons.payment, size: 16, color: Colors.green),
+                      SizedBox(width: 8),
+                      Text('Payer', style: TextStyle(color: Colors.green)),
+                    ],
+                  ),
+                ),
               const PopupMenuItem(
                 value: 'view',
                 child: Row(

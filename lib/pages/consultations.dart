@@ -189,18 +189,14 @@ class _ConsultationsState extends State<Consultations> {
       try {
         final appointments = await AppointmentsService.getUserAppointments();
         final matching = appointments
-            .where(
-              (a) => a['doctorId']?.toString() == doctor['id'].toString(),
-            )
+            .where((a) => a['doctorId']?.toString() == doctor['id'].toString())
             .toList();
         debugPrint(
           '[Consultations] ${matching.length} rendez-vous trouvé(s) avec doctorId=${doctor['id']}',
         );
 
         if (matching.isNotEmpty) {
-          final user = await AuthService.getDonneesUser(
-            AuthService.userKey,
-          );
+          final user = await AuthService.getDonneesUser(AuthService.userKey);
           final patientId = int.tryParse(
             (user?['id'] ?? user?['sub'] ?? '').toString(),
           );
@@ -232,8 +228,7 @@ class _ConsultationsState extends State<Consultations> {
             builder: (context) => Chats(
               roomId: createdTeleconsultation['roomId'],
               teleconsultationId: createdTeleconsultation['id'],
-              doctorName:
-                  'Dr. ${doctor['firstName']} ${doctor['lastName']}',
+              doctorName: 'Dr. ${doctor['firstName']} ${doctor['lastName']}',
               doctorId: doctor['id'] is String
                   ? int.parse(doctor['id'])
                   : doctor['id'],
@@ -285,7 +280,7 @@ class _ConsultationsState extends State<Consultations> {
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
               ),
-              height: MediaQuery.of(context).size.height * 0.6,
+              height: MediaQuery.of(context).size.height * 0.5,
               child: Column(
                 children: [
                   // Header
@@ -794,11 +789,11 @@ class _ConsultationsState extends State<Consultations> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showAppointmentForm,
-        backgroundColor: const Color(0xFF8D3188),
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
+      // floatingActionButton: FloatingActionButton(
+      //   onPressed: _showAppointmentForm,
+      //   backgroundColor: const Color(0xFF8D3188),
+      //   child: const Icon(Icons.add, color: Colors.white),
+      // ),
     );
   }
 

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import '../services/appointments_service.dart';
 import '../services/doctors_service.dart';
+import '../services/payments_service.dart';
+import '../services/auth_service.dart';
+import 'payment_webview.dart';
+import 'calendrier.dart';
 import '../theme/app_theme.dart';
 
 class AppointmentForm extends StatefulWidget {
@@ -42,7 +46,19 @@ class _AppointmentFormState extends State<AppointmentForm> {
       _appointmentDateController.text =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       _startTimeController.text = '09:00';
-      _endTimeController.text = '10:00';
+      _endTimeController.text = '09:15';
+    }
+  }
+
+  /// Calcule l'heure de fin = heure de début + 15 minutes (format HH:mm).
+  String _computeEndTime(String startTime) {
+    try {
+      final parts = startTime.split(':');
+      final start = DateTime(2000, 1, 1, int.parse(parts[0]), int.parse(parts[1]));
+      final end = start.add(const Duration(minutes: 15));
+      return '${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
+    } catch (_) {
+      return startTime;
     }
   }
 
@@ -81,6 +97,12 @@ class _AppointmentFormState extends State<AppointmentForm> {
     } else if (endTime is DateTime) {
       _endTimeController.text =
           '${endTime.hour.toString().padLeft(2, '0')}:${endTime.minute.toString().padLeft(2, '0')}';
+    }
+
+    // Pas d'heure de fin en base → début + 15 min
+    if (_endTimeController.text.isEmpty &&
+        _startTimeController.text.isNotEmpty) {
+      _endTimeController.text = _computeEndTime(_startTimeController.text);
     }
 
     _reasonController.text = appointment['reason'] ?? '';
@@ -126,22 +148,18 @@ class _AppointmentFormState extends State<AppointmentForm> {
     }
   }
 
-  Future<void> _selectTime(bool isStartTime) async {
+  Future<void> _selectTime() async {
     final TimeOfDay? picked = await showTimePicker(
       context: context,
-      initialTime: isStartTime
-          ? TimeOfDay(hour: 9, minute: 0)
-          : TimeOfDay(hour: 10, minute: 0),
+      initialTime: const TimeOfDay(hour: 9, minute: 0),
     );
     if (picked != null) {
       setState(() {
         final timeStr =
             '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-        if (isStartTime) {
-          _startTimeController.text = timeStr;
-        } else {
-          _endTimeController.text = timeStr;
-        }
+        _startTimeController.text = timeStr;
+        // La durée est fixe : 15 minutes à partir de l'heure de début
+        _endTimeController.text = _computeEndTime(timeStr);
       });
     }
   }
@@ -170,16 +188,27 @@ class _AppointmentFormState extends State<AppointmentForm> {
           status: _statusController.text,
         );
       } else {
-        // Création
-        await AppointmentsService.createAppointment(
-          doctorId: int.parse(_selectedDoctorId!),
-          appointmentDate: _appointmentDateController.text,
-          startTime: _startTimeController.text,
-          endTime: _endTimeController.text,
-          reason: _reasonController.text.isEmpty
-              ? null
-              : _reasonController.text,
+        // Création : les patients paient AVANT l'enregistrement effectif
+        // (le rendez-vous n'est "payé" qu'après confirm SUCCESS côté SasPay).
+        // Les autres rôles (admin) gardent la création directe.
+        final userData = await AuthService.getDonneesUser(
+          AuthService.userKey,
         );
+        final role = userData?['role']?.toString() ?? '';
+
+        if (role == 'patient') {
+          await _createWithPayment();
+        } else {
+          await AppointmentsService.createAppointment(
+            doctorId: int.parse(_selectedDoctorId!),
+            appointmentDate: _appointmentDateController.text,
+            startTime: _startTimeController.text,
+            endTime: _endTimeController.text,
+            reason: _reasonController.text.isEmpty
+                ? null
+                : _reasonController.text,
+          );
+        }
       }
 
       if (mounted) {
@@ -299,43 +328,21 @@ class _AppointmentFormState extends State<AppointmentForm> {
           ),
           const SizedBox(height: 16),
 
-          // Heure de début
+          // Heure de début (l'heure de fin est calculée : début + 15 min)
           TextFormField(
             controller: _startTimeController,
             decoration: InputDecoration(
               labelText: 'Heure de début',
+              helperText: 'Durée : 15 minutes',
               border: const OutlineInputBorder(),
               prefixIcon: const Icon(Icons.access_time),
               suffixIcon: IconButton(
                 icon: const Icon(Icons.schedule),
-                onPressed: () => _selectTime(true),
+                onPressed: _selectTime,
               ),
             ),
             readOnly: true,
-            onTap: () => _selectTime(true),
-            validator: (value) {
-              if (value == null || value.isEmpty) {
-                return 'Veuillez sélectionner une heure';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 16),
-
-          // Heure de fin
-          TextFormField(
-            controller: _endTimeController,
-            decoration: InputDecoration(
-              labelText: 'Heure de fin',
-              border: const OutlineInputBorder(),
-              prefixIcon: const Icon(Icons.access_time),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.schedule),
-                onPressed: () => _selectTime(false),
-              ),
-            ),
-            readOnly: true,
-            onTap: () => _selectTime(false),
+            onTap: _selectTime,
             validator: (value) {
               if (value == null || value.isEmpty) {
                 return 'Veuillez sélectionner une heure';
@@ -478,6 +485,54 @@ class _AppointmentFormState extends State<AppointmentForm> {
         }
         return null;
       },
+    );
+  }
+
+  /// Crée le rendez-vous + session SasPay, ouvre la page de paiement,
+  /// puis poll le statut jusqu'à confirmation (ou timeout).
+  Future<void> _createWithPayment() async {
+    final result = await PaymentsService.initiateAppointmentPayment(
+      doctorId: int.parse(_selectedDoctorId!),
+      appointmentDate: _appointmentDateController.text,
+      startTime: _startTimeController.text,
+      endTime: _endTimeController.text,
+      reason: _reasonController.text.isEmpty ? null : _reasonController.text,
+    );
+
+    final checkoutUrl = result['checkoutUrl']?.toString() ?? '';
+    final paymentUuid = result['paymentUuid']?.toString() ?? '';
+    if (checkoutUrl.isEmpty || paymentUuid.isEmpty) {
+      throw Exception('URL de paiement invalide');
+    }
+
+    if (!mounted) return;
+
+    final paid = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PaymentWebViewPage(
+          checkoutUrl: checkoutUrl,
+          paymentUuid: paymentUuid,
+        ),
+      ),
+    );
+    if (!mounted) return;
+
+    // Retour direct sur la page Rendez-vous (l'utilisateur y voit
+    // son RDV payé ou impayé avec l'option "Payer" pour réessayer)
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const Calendriers()),
+      (route) => route.isFirst,
+    );
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          paid == true
+              ? 'Paiement confirmé — rendez-vous enregistré !'
+              : 'Paiement non confirmé. Vous pourrez réessayer depuis vos rendez-vous.',
+        ),
+        backgroundColor: paid == true ? Colors.green : Colors.orange,
+      ),
     );
   }
 
