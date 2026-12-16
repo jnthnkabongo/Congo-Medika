@@ -60,9 +60,7 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
     Map<String, dynamic>? payloadData;
     if (response.payload != null) {
       try {
-        payloadData = Map<String, dynamic>.from(
-          jsonDecode(response.payload!),
-        );
+        payloadData = Map<String, dynamic>.from(jsonDecode(response.payload!));
       } catch (e) {
         debugPrint(
           '[CallNotificationManager] Payload notification invalide: $e',
@@ -198,7 +196,9 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
 
       // Rappel automatique : la cible d'un appel manqué vient de se connecter
       _webSocketService.onTargetOnline.listen((data) {
-        debugPrint('[CallNotificationManager] Cible de nouveau en ligne: $data');
+        debugPrint(
+          '[CallNotificationManager] Cible de nouveau en ligne: $data',
+        );
         _showTargetOnlineDialog(data);
       });
 
@@ -331,9 +331,7 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
       // Garde d'accès : ne pas ouvrir une conversation qui n'appartient
       // pas à l'utilisateur (sinon les envois seront refusés côté WS).
       final user = await AuthService.getDonneesUser(AuthService.userKey);
-      final myId = int.tryParse(
-        (user?['id'] ?? user?['sub'] ?? '').toString(),
-      );
+      final myId = int.tryParse((user?['id'] ?? user?['sub'] ?? '').toString());
       final myRole = user?['role']?.toString();
       final tcPatientId = int.tryParse(tc['patientId']?.toString() ?? '');
       final tcDoctorId = int.tryParse(tc['doctorId']?.toString() ?? '');
@@ -380,10 +378,9 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
     final context = navigatorKey.currentContext;
     if (context == null) return;
 
-    final targetName =
-        (data['targetName']?.toString().isNotEmpty ?? false)
-            ? data['targetName'].toString()
-            : 'Votre correspondant';
+    final targetName = (data['targetName']?.toString().isNotEmpty ?? false)
+        ? data['targetName'].toString()
+        : 'Votre correspondant';
     final isDoctor = data['targetUserRole'] == 'doctor';
     final displayName = isDoctor ? 'Dr. $targetName' : targetName;
 
@@ -391,6 +388,7 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -407,8 +405,8 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
                 navigatorKey.currentState?.push(
                   MaterialPageRoute(
                     builder: (context) => AppelEnCours(
-                      teleconsultationId:
-                          data['teleconsultationId']?.toString(),
+                      teleconsultationId: data['teleconsultationId']
+                          ?.toString(),
                       targetUserId: data['targetUserId']?.toString(),
                       targetUserRole: data['targetUserRole']?.toString(),
                       isCaller: true,
@@ -584,6 +582,7 @@ class _IncomingCallDialog extends StatelessWidget {
     final isVideo = callType == 'video';
 
     return Dialog(
+      backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: const EdgeInsets.all(24),

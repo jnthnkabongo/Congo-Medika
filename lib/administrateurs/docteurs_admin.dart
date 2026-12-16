@@ -131,6 +131,7 @@ class _DocteursAdminState extends State<DocteursAdmin> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
         title: const Text('Supprimer le médecin'),
         content: Text(
           'Supprimer Dr. ${doctor['firstName']} ${doctor['lastName']} ?\n'

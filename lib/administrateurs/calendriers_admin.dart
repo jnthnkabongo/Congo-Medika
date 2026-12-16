@@ -267,6 +267,7 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
         title: const Text('Supprimer le rendez-vous'),
         content: Text(
           'Voulez-vous vraiment supprimer le rendez-vous de $patientName ?',

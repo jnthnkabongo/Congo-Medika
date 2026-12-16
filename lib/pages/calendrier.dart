@@ -137,6 +137,7 @@ class _CalendrierState extends State<Calendriers> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
         title: const Text('Supprimer le rendez-vous'),
         content: const Text(
           'Êtes-vous sûr de vouloir supprimer ce rendez-vous ?',
@@ -652,6 +653,7 @@ class _CalendrierState extends State<Calendriers> {
                                     final confirm = await showDialog<bool>(
                                       context: context,
                                       builder: (context) => AlertDialog(
+                                        backgroundColor: Colors.white,
                                         title: const Text(
                                           'Supprimer le rendez-vous',
                                         ),

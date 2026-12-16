@@ -153,6 +153,7 @@ class _LoginState extends State<Login> {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
         title: const Text('Email non vérifié'),
         content: const Text(
           'Votre adresse email n\'a pas encore été vérifiée. '

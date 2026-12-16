@@ -1,7 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/services/auth_service.dart';
 import 'package:frontend/auth/login.dart';
 import 'package:frontend/auth/verification.dart';
+import 'package:frontend/pages/condition_utilisation.dart';
+import 'package:frontend/pages/politiques_confidentialite.dart';
 
 class Register extends StatefulWidget {
   const Register({super.key});
@@ -31,6 +34,15 @@ class _RegisterState extends State<Register> {
   bool _isLoading = false;
   bool _cguAccepted = false;
 
+  late final TapGestureRecognizer _cguRecognizer = TapGestureRecognizer()
+    ..onTap = () => _openLegalDocument(const ConditionUtilisation());
+  late final TapGestureRecognizer _privacyRecognizer = TapGestureRecognizer()
+    ..onTap = () => _openLegalDocument(const PolitiquesConfidentialite());
+
+  void _openLegalDocument(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+
   @override
   void dispose() {
     _firstNameController.dispose();
@@ -44,6 +56,8 @@ class _RegisterState extends State<Register> {
     _specialtyIdController.dispose();
     _licenseNumberController.dispose();
     _bioController.dispose();
+    _cguRecognizer.dispose();
+    _privacyRecognizer.dispose();
     super.dispose();
   }
 
@@ -143,50 +157,6 @@ class _RegisterState extends State<Register> {
     }
   }
 
-  void _showCguDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          'Conditions Générales d\'Utilisation',
-          style: TextStyle(color: Color(0xFF8D3188)),
-        ),
-        content: SingleChildScrollView(
-          child: Text(
-            'Bienvenue sur CongoMedika.\n\n'
-            '1. Objet\n'
-            'CongoMedika est une plateforme de téléconsultation médicale '
-            'mettant en relation patients et médecins.\n\n'
-            '2. Compte utilisateur\n'
-            'Vous êtes responsable de la confidentialité de vos identifiants '
-            'et de l\'exactitude des informations fournies.\n\n'
-            '3. Services\n'
-            'Les téléconsultations sont fournies à titre informatif et ne '
-            'remplacent pas une consultation médicale en présentiel en cas '
-            'd\'urgence.\n\n'
-            '4. Données personnelles\n'
-            'Vos données sont traitées conformément à notre Politique de '
-            'confidentialité et ne sont jamais revendues à des tiers.\n\n'
-            '5. Responsabilités\n'
-            'Le médecin reste seul responsable des actes médicaux réalisés '
-            'lors des téléconsultations.\n\n'
-            '6. Résiliation\n'
-            'Vous pouvez supprimer votre compte à tout moment depuis les '
-            'paramètres. CongoMedika peut suspendre les comptes enfreignant '
-            'ces conditions.',
-            style: const TextStyle(fontSize: 13, height: 1.5),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Fermer'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _selectDateOfBirth(BuildContext context) async {
     final DateTime? picked = await showDatePicker(
       context: context,
@@ -271,17 +241,17 @@ class _RegisterState extends State<Register> {
                               ),
                             ),
                             filled: true,
-                            fillColor: Colors.grey[50],
+                            fillColor: Colors.white,
                           ),
                           items: const [
                             DropdownMenuItem(
                               value: 'patient',
                               child: Text('Patient'),
                             ),
-                            DropdownMenuItem(
-                              value: 'doctor',
-                              child: Text('Médecin'),
-                            ),
+                            // DropdownMenuItem(
+                            //   value: 'doctor',
+                            //   child: Text('Médecin'),
+                            // ),
                           ],
                           onChanged: (value) {
                             setState(() {
@@ -801,37 +771,37 @@ class _RegisterState extends State<Register> {
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: GestureDetector(
-                                onTap: () =>
-                                    _showCguDialog(context),
-                                child: Text.rich(
-                                  TextSpan(
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey[700],
-                                    ),
-                                    children: const [
-                                      TextSpan(text: 'J\'ai lu et j\'accepte les '),
-                                      TextSpan(
-                                        text:
-                                            'Conditions Générales d\'Utilisation',
-                                        style: TextStyle(
-                                          color: Color(0xFF8D3188),
-                                          fontWeight: FontWeight.w600,
-                                          decoration: TextDecoration.underline,
-                                        ),
-                                      ),
-                                      TextSpan(text: ' et la '),
-                                      TextSpan(
-                                        text: 'Politique de confidentialité',
-                                        style: TextStyle(
-                                          color: Color(0xFF8D3188),
-                                          fontWeight: FontWeight.w600,
-                                          decoration: TextDecoration.underline,
-                                        ),
-                                      ),
-                                    ],
+                              child: Text.rich(
+                                TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey[700],
                                   ),
+                                  children: [
+                                    const TextSpan(
+                                      text: 'J\'ai lu et j\'accepte les ',
+                                    ),
+                                    TextSpan(
+                                      text:
+                                          'Conditions Générales d\'Utilisation',
+                                      style: const TextStyle(
+                                        color: Color(0xFF8D3188),
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                      recognizer: _cguRecognizer,
+                                    ),
+                                    const TextSpan(text: ' et la '),
+                                    TextSpan(
+                                      text: 'Politique de confidentialité',
+                                      style: const TextStyle(
+                                        color: Color(0xFF8D3188),
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                      recognizer: _privacyRecognizer,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
