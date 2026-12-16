@@ -2,10 +2,16 @@ import 'dart:convert';
 import '../config/app_config.dart';
 import 'package:http/http.dart' as http;
 import 'package:frontend/services/auth_service.dart';
+import 'package:frontend/services/http_interceptor.dart';
 
 class PatientsService {
   static String get baseUrl {
     return '${AppConfig.apiBaseUrl}/api/auth';
+  }
+
+  /// Base des routes admin de gestion des patients (/api/patients).
+  static String get adminBaseUrl {
+    return '${AppConfig.apiBaseUrl}/api/patients';
   }
 
   static Future<List<Map<String, dynamic>>> getPatients() async {
@@ -28,5 +34,55 @@ class PatientsService {
     } catch (e) {
       throw Exception('Erreur de connexion: $e');
     }
+  }
+
+  // ===== CRUD administrateur (/api/patients) =====
+
+  /// Tous les patients, tous statuts confondus.
+  static Future<List<Map<String, dynamic>>> getAllPatients() async {
+    final response = await HttpInterceptor.get(Uri.parse(adminBaseUrl));
+    if (response.statusCode == 200) {
+      return List<Map<String, dynamic>>.from(jsonDecode(response.body));
+    }
+    final data = jsonDecode(response.body);
+    throw Exception(data['message'] ?? 'Erreur lors du chargement des patients');
+  }
+
+  static Future<Map<String, dynamic>> createPatient(
+    Map<String, dynamic> data,
+  ) async {
+    final response = await HttpInterceptor.post(
+      Uri.parse(adminBaseUrl),
+      body: jsonEncode(data),
+    );
+    final result = jsonDecode(response.body);
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      return Map<String, dynamic>.from(result);
+    }
+    throw Exception(result['message'] ?? 'Erreur lors de la création');
+  }
+
+  static Future<Map<String, dynamic>> updatePatient(
+    String id,
+    Map<String, dynamic> data,
+  ) async {
+    final response = await HttpInterceptor.put(
+      Uri.parse('$adminBaseUrl/$id'),
+      body: jsonEncode(data),
+    );
+    final result = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(result);
+    }
+    throw Exception(result['message'] ?? 'Erreur lors de la modification');
+  }
+
+  static Future<void> deletePatient(String id) async {
+    final response = await HttpInterceptor.delete(
+      Uri.parse('$adminBaseUrl/$id'),
+    );
+    if (response.statusCode == 200) return;
+    final data = jsonDecode(response.body);
+    throw Exception(data['message'] ?? 'Erreur lors de la suppression');
   }
 }

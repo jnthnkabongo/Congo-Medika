@@ -236,8 +236,8 @@ class _ConsultationsAdminState extends State<ConsultationsAdmin> {
     final appointment = teleconsultation['appointment'];
     final status = teleconsultation['status'];
     final statusColor = _getStatusColor(status);
-    final statusIcon = _getStatusIconData(status);
-    final statusText = _getStatusIcon(status);
+    //final statusIcon = _getStatusIconData(status);
+    //final statusText = _getStatusIcon(status);
 
     return InkWell(
       onTap: () {
@@ -291,30 +291,6 @@ class _ConsultationsAdminState extends State<ConsultationsAdmin> {
                       Text(
                         patient['email'],
                         style: TextStyle(fontSize: 10, color: Colors.grey[600]),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(statusIcon, color: statusColor, size: 16),
-                      const SizedBox(width: 4),
-                      Text(
-                        statusText,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: statusColor,
-                        ),
                       ),
                     ],
                   ),

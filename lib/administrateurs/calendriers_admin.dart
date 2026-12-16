@@ -69,7 +69,7 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
 
   Future<void> _loadPatients() async {
     try {
-      final patients = await PatientsService.getPatients();
+      final patients = await PatientsService.getAllPatients();
       if (mounted) {
         setState(() {
           _patients = patients;
@@ -92,9 +92,8 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
     if (_patientSearchQuery.isEmpty) return _patients;
     final query = _patientSearchQuery.toLowerCase();
     return _patients.where((patient) {
-      final name =
-          '${patient['firstName'] ?? ''} ${patient['lastName'] ?? ''}'
-              .toLowerCase();
+      final name = '${patient['firstName'] ?? ''} ${patient['lastName'] ?? ''}'
+          .toLowerCase();
       final email = (patient['email'] ?? '').toString().toLowerCase();
       final phone = (patient['phone'] ?? '').toString().toLowerCase();
       return name.contains(query) ||
@@ -107,12 +106,8 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
     // Tri : les rendez-vous les plus récents en haut, les plus anciens en bas
     final sorted = List<Map<String, dynamic>>.from(_appointments)
       ..sort((a, b) {
-        final dateA = DateTime.tryParse(
-          a['appointmentDate']?.toString() ?? '',
-        );
-        final dateB = DateTime.tryParse(
-          b['appointmentDate']?.toString() ?? '',
-        );
+        final dateA = DateTime.tryParse(a['appointmentDate']?.toString() ?? '');
+        final dateB = DateTime.tryParse(b['appointmentDate']?.toString() ?? '');
         if (dateA == null && dateB == null) return 0;
         if (dateA == null) return 1;
         if (dateB == null) return -1;
@@ -379,9 +374,9 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
 
   Widget _buildAppointmentsTab() {
     return RefreshIndicator(
-        onRefresh: _loadAppointments,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(12),
+      onRefresh: _loadAppointments,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -465,7 +460,7 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
               ),
           ],
         ),
-        ),
+      ),
     );
   }
 
@@ -562,8 +557,8 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
   }
 
   Widget _buildPatientCard(Map<String, dynamic> patient) {
-    final name =
-        '${patient['firstName'] ?? ''} ${patient['lastName'] ?? ''}'.trim();
+    final name = '${patient['firstName'] ?? ''} ${patient['lastName'] ?? ''}'
+        .trim();
     final email = patient['email']?.toString() ?? '';
     final phone = patient['phone']?.toString() ?? '';
     final status = patient['status']?.toString() ?? '';
@@ -590,11 +585,7 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
               color: const Color(0xFF8D3188).withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(25),
             ),
-            child: const Icon(
-              Icons.person,
-              color: Color(0xFF8D3188),
-              size: 24,
-            ),
+            child: const Icon(Icons.person, color: Color(0xFF8D3188), size: 24),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -628,7 +619,10 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
                         const SizedBox(width: 4),
                         Text(
                           phone,
-                          style: TextStyle(fontSize: 10, color: Colors.grey[500]),
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: Colors.grey[500],
+                          ),
                         ),
                       ],
                     ),
@@ -642,21 +636,326 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
               decoration: BoxDecoration(
                 color: status == 'active'
                     ? Colors.green.withValues(alpha: 0.1)
+                    : status == 'blocked'
+                    ? Colors.red.withValues(alpha: 0.1)
                     : Colors.orange.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                status,
+                _patientStatusLabel(status),
                 style: TextStyle(
                   fontSize: 9,
                   fontWeight: FontWeight.bold,
-                  color: status == 'active' ? Colors.green : Colors.orange,
+                  color: status == 'active'
+                      ? Colors.green
+                      : status == 'blocked'
+                      ? Colors.red
+                      : Colors.orange,
                 ),
               ),
             ),
+          const SizedBox(width: 4),
+          PopupMenuButton<String>(
+            color: Colors.white,
+            icon: const Icon(Icons.more_vert, color: Colors.grey, size: 20),
+            onSelected: (value) => _onPatientCardAction(value, patient),
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Icons.edit_outlined, size: 18),
+                    SizedBox(width: 8),
+                    Text('Modifier'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                    SizedBox(width: 8),
+                    Text('Supprimer', style: TextStyle(color: Colors.red)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
+  }
+
+  String _patientStatusLabel(String status) {
+    switch (status) {
+      case 'active':
+        return 'Actif';
+      case 'blocked':
+        return 'Bloqué';
+      case 'pending':
+        return 'En attente';
+      default:
+        return status;
+    }
+  }
+
+
+
+  void _onPatientCardAction(String action, Map<String, dynamic> patient) {
+    switch (action) {
+      case 'edit':
+        _editPatient(patient);
+        break;
+      case 'delete':
+        _deletePatient(patient);
+        break;
+    }
+  }
+
+  Future<void> _editPatient(Map<String, dynamic> patient) async {
+    final firstNameController = TextEditingController(
+      text: patient['firstName']?.toString() ?? '',
+    );
+    final lastNameController = TextEditingController(
+      text: patient['lastName']?.toString() ?? '',
+    );
+    final emailController = TextEditingController(
+      text: patient['email']?.toString() ?? '',
+    );
+    final phoneController = TextEditingController(
+      text: patient['phone']?.toString() ?? '',
+    );
+    final dateOfBirthController = TextEditingController(
+      text: patient['dateOfBirth']?.toString() ?? '',
+    );
+    final addressController = TextEditingController(
+      text: patient['address']?.toString() ?? '',
+    );
+    String selectedGender = patient['gender']?.toString() ?? '';
+    String selectedStatus = patient['status']?.toString() ?? 'active';
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Modifier le patient',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF8D3188),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _buildPatientField('Prénom', firstNameController),
+                _buildPatientField('Nom', lastNameController),
+                _buildPatientField('Email', emailController,
+                    keyboardType: TextInputType.emailAddress),
+                _buildPatientField('Téléphone', phoneController,
+                    keyboardType: TextInputType.phone),
+                _buildPatientField('Date de naissance (AAAA-MM-JJ)',
+                    dateOfBirthController),
+                _buildPatientField('Adresse', addressController),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedGender.isEmpty ? null : selectedGender,
+                  decoration: _patientFieldDecoration('Genre'),
+                  items: const [
+                    DropdownMenuItem(value: 'male', child: Text('Homme')),
+                    DropdownMenuItem(value: 'female', child: Text('Femme')),
+                    DropdownMenuItem(value: 'other', child: Text('Autre')),
+                  ],
+                  onChanged: (value) =>
+                      setSheetState(() => selectedGender = value ?? ''),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedStatus,
+                  decoration: _patientFieldDecoration('Statut'),
+                  items: const [
+                    DropdownMenuItem(value: 'active', child: Text('Actif')),
+                    DropdownMenuItem(value: 'pending', child: Text('En attente')),
+                    DropdownMenuItem(value: 'blocked', child: Text('Bloqué')),
+                  ],
+                  onChanged: (value) =>
+                      setSheetState(() => selectedStatus = value ?? 'active'),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF8D3188),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Enregistrer'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (saved != true || !mounted) {
+      firstNameController.dispose();
+      lastNameController.dispose();
+      emailController.dispose();
+      phoneController.dispose();
+      dateOfBirthController.dispose();
+      addressController.dispose();
+      return;
+    }
+
+    final data = <String, dynamic>{
+      'firstName': firstNameController.text.trim(),
+      'lastName': lastNameController.text.trim(),
+      'email': emailController.text.trim(),
+      'phone': phoneController.text.trim(),
+      'dateOfBirth': dateOfBirthController.text.trim().isEmpty
+          ? null
+          : dateOfBirthController.text.trim(),
+      'address': addressController.text.trim().isEmpty
+          ? null
+          : addressController.text.trim(),
+      if (selectedGender.isNotEmpty) 'gender': selectedGender,
+      'status': selectedStatus,
+    };
+
+    firstNameController.dispose();
+    lastNameController.dispose();
+    emailController.dispose();
+    phoneController.dispose();
+    dateOfBirthController.dispose();
+    addressController.dispose();
+
+    try {
+      await PatientsService.updatePatient(patient['id'].toString(), data);
+      await _loadPatients();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Patient modifié'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  InputDecoration _patientFieldDecoration(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: Colors.grey[400], fontSize: 13),
+      filled: true,
+      fillColor: Colors.grey[100],
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    );
+  }
+
+  Widget _buildPatientField(
+    String hint,
+    TextEditingController controller, {
+    TextInputType? keyboardType,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        decoration: _patientFieldDecoration(hint),
+      ),
+    );
+  }
+
+  Future<void> _deletePatient(Map<String, dynamic> patient) async {
+    final name = '${patient['firstName'] ?? ''} ${patient['lastName'] ?? ''}'
+        .trim();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text('Supprimer le patient'),
+        content: Text(
+          'Voulez-vous vraiment supprimer ${name.isEmpty ? 'ce patient' : name} ?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Supprimer', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await PatientsService.deletePatient(patient['id'].toString());
+      await _loadPatients();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Patient supprimé'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   void _onCardAction(String action, Map<String, dynamic> appointment) {
@@ -792,9 +1091,7 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    appointment['paymentStatus'] == 'paid'
-                        ? 'Payé'
-                        : 'Impayé',
+                    appointment['paymentStatus'] == 'paid' ? 'Payé' : 'Impayé',
                     style: TextStyle(
                       fontSize: 8,
                       fontWeight: FontWeight.bold,
@@ -808,6 +1105,7 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
             ],
           ),
           PopupMenuButton<String>(
+            color: Colors.white,
             icon: const Icon(Icons.more_vert, color: Colors.grey, size: 20),
             onSelected: (value) => _onCardAction(value, appointment),
             itemBuilder: (context) => [
