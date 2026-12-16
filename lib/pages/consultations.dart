@@ -247,7 +247,7 @@ class _ConsultationsState extends State<Consultations> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Aucune consultation ni rendez-vous avec Dr. ${doctor['firstName']} ${doctor['lastName']}. Utilisez le bouton + pour programmer un rendez-vous.',
+              'Aucune consultation ni rendez-vous avec Dr. ${doctor['firstName']} ${doctor['lastName']}. Utilisez le bouton + pour programmer un rendez-vous. Vous devez payer avant de pouvoir prendre un rendez-vous. Si c\'est votre premier rendez-vous, veuillez patienter quelques minutes.',
             ),
             backgroundColor: Colors.orange,
             duration: const Duration(seconds: 3),
