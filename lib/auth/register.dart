@@ -163,7 +163,22 @@ class _RegisterState extends State<Register> {
       initialDate: DateTime(2000),
       firstDate: DateTime(1900),
       lastDate: DateTime.now(),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              surface: Colors.white,
+              primary: Color(0xFF8D3188),
+              onPrimary: Colors.white,
+              onSurface: Colors.black87,
+            ),
+            dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
+          ),
+          child: child!,
+        );
+      },
     );
+
     if (picked != null && mounted) {
       setState(() {
         _dateOfBirthController.text = picked.toIso8601String().split('T')[0];
@@ -220,6 +235,7 @@ class _RegisterState extends State<Register> {
                         // Sélecteur de rôle
                         DropdownButtonFormField<String>(
                           initialValue: _selectedRole,
+                          dropdownColor: Colors.white,
                           decoration: InputDecoration(
                             labelText: 'Rôle',
                             prefixIcon: const Icon(
@@ -417,6 +433,7 @@ class _RegisterState extends State<Register> {
                         // Genre
                         DropdownButtonFormField<String>(
                           initialValue: _selectedGender,
+                          dropdownColor: Colors.white,
                           decoration: InputDecoration(
                             labelText: 'Genre',
                             prefixIcon: const Icon(

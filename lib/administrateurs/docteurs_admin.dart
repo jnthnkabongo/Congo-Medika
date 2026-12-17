@@ -353,6 +353,7 @@ class _DocteursAdminState extends State<DocteursAdmin> {
                 ),
                 const SizedBox(height: 8),
                 PopupMenuButton<String>(
+                  color: Colors.white,
                   icon: const Icon(Icons.more_vert, size: 20),
                   onSelected: (value) {
                     switch (value) {
@@ -598,6 +599,7 @@ class _DoctorFormSheetState extends State<DoctorFormSheet> {
             // Spécialité
             DropdownButtonFormField<String>(
               initialValue: _selectedSpecialtyId,
+              dropdownColor: Colors.white,
               decoration: _decoration('Spécialité'),
               items: widget.specialties.map((s) {
                 return DropdownMenuItem(

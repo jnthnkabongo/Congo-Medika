@@ -437,6 +437,8 @@ class _ProfilPatientState extends State<ProfilPatient> {
                           decoration: const InputDecoration(
                             labelText: 'Genre',
                             isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
                             contentPadding: EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 10,
@@ -445,6 +447,7 @@ class _ProfilPatientState extends State<ProfilPatient> {
                             prefixIcon: Icon(Icons.wc_outlined),
                           ),
                           initialValue: _selectedGender,
+                          dropdownColor: Colors.white,
                           items: const [
                             DropdownMenuItem(
                               value: 'male',
