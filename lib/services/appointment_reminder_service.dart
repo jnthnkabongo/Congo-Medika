@@ -9,7 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'appointments_service.dart';
 
-/// Planifie des notifications locales « rappel de rendez-vous » 5 minutes
+/// Planifie des notifications locales « rappel de rendez-vous » 2 minutes
 /// avant le début du rendez-vous. Les rappels persistent dans l'OS même
 /// application fermée (zonedSchedule).
 class AppointmentReminderService {
@@ -18,7 +18,7 @@ class AppointmentReminderService {
   factory AppointmentReminderService() => _instance;
   AppointmentReminderService._internal();
 
-  static const int _reminderMinutesBefore = 5;
+  static const int _reminderMinutesBefore = 2;
   static const String _channelId = 'appointment_reminders';
   static const String _prefsKey = 'scheduled_appointment_reminders';
   static const int _notificationIdBase = 100000;
@@ -76,9 +76,12 @@ class AppointmentReminderService {
 
   /// Resynchronise les rappels avec la liste des rendez-vous :
   /// annule les anciens et planifie ceux des rendez-vous à venir.
+  /// Si [isPatient] est vrai, le message rappelle au patient qu'il peut
+  /// appeler ou discuter avec le médecin.
   Future<void> syncReminders(
-    List<Map<String, dynamic>> appointments,
-  ) async {
+    List<Map<String, dynamic>> appointments, {
+    bool isPatient = false,
+  }) async {
     try {
       await initialize();
       await _cancelAllScheduled();
@@ -114,8 +117,12 @@ class AppointmentReminderService {
           id: id,
           reminderTime: reminderTime,
           title: 'Rendez-vous dans $_reminderMinutesBefore minutes',
-          body: 'Votre rendez-vous avec $doctorName ($reasonText) '
-              'commence à ${_formatTime(start)}.',
+          body: isPatient
+              ? 'Votre rendez-vous avec $doctorName ($reasonText) '
+                    'commence à ${_formatTime(start)}. '
+                    'Vous pouvez l\'appeler ou discuter avec lui.'
+              : 'Votre rendez-vous avec $doctorName ($reasonText) '
+                    'commence à ${_formatTime(start)}.',
           payload: jsonEncode({
             'type': 'appointment',
             'appointmentId': appointment['id'],
@@ -262,8 +269,9 @@ class AppointmentReminderService {
       return DateTime(dateValue.year, dateValue.month, dateValue.day);
     }
     if (dateValue is String) {
-      final datePart =
-          dateValue.length >= 10 ? dateValue.substring(0, 10) : dateValue;
+      final datePart = dateValue.length >= 10
+          ? dateValue.substring(0, 10)
+          : dateValue;
       return DateTime.tryParse(datePart);
     }
     if (dateValue is Map<String, dynamic>) {

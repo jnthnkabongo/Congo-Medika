@@ -60,8 +60,8 @@ class _DocteursAdminState extends State<DocteursAdmin> {
     if (_searchQuery.isEmpty) return _doctors;
     final q = _searchQuery.toLowerCase();
     return _doctors.where((d) {
-      final name =
-          '${d['firstName'] ?? ''} ${d['lastName'] ?? ''}'.toLowerCase();
+      final name = '${d['firstName'] ?? ''} ${d['lastName'] ?? ''}'
+          .toLowerCase();
       final email = (d['email'] ?? '').toString().toLowerCase();
       final specialty = (d['specialty'] ?? '').toString().toLowerCase();
       final license = (d['licenseNumber'] ?? '').toString().toLowerCase();
@@ -154,9 +154,9 @@ class _DocteursAdminState extends State<DocteursAdmin> {
     try {
       await DoctorsService.deleteDoctor(doctor['id'].toString());
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Médecin supprimé')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Médecin supprimé')));
         _loadData();
       }
     } catch (e) {
@@ -199,10 +199,7 @@ class _DocteursAdminState extends State<DocteursAdmin> {
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Rechercher un médecin...',
-                prefixIcon: const Icon(
-                  Icons.search,
-                  color: Color(0xFF8D3188),
-                ),
+                prefixIcon: const Icon(Icons.search, color: Color(0xFF8D3188)),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.close, size: 20),
@@ -265,10 +262,7 @@ class _DocteursAdminState extends State<DocteursAdmin> {
         onPressed: () => _showDoctorForm(),
         backgroundColor: const Color(0xFF8D3188),
         icon: const Icon(Icons.person_add, color: Colors.white),
-        label: const Text(
-          'Ajouter',
-          style: TextStyle(color: Colors.white),
-        ),
+        label: const Text('Ajouter', style: TextStyle(color: Colors.white)),
       ),
     );
   }
@@ -277,6 +271,7 @@ class _DocteursAdminState extends State<DocteursAdmin> {
     final statusColor = _statusColor(doctor['status']);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
+      color: Colors.white,
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -386,7 +381,10 @@ class _DocteursAdminState extends State<DocteursAdmin> {
                         children: [
                           Icon(Icons.delete, size: 16, color: Colors.red),
                           SizedBox(width: 8),
-                          Text('Supprimer', style: TextStyle(color: Colors.red)),
+                          Text(
+                            'Supprimer',
+                            style: TextStyle(color: Colors.red),
+                          ),
                         ],
                       ),
                     ),
@@ -583,9 +581,19 @@ class _DoctorFormSheetState extends State<DoctorFormSheet> {
               ],
             ),
             const SizedBox(height: 12),
-            _field(_emailController, 'Email', true, keyboardType: TextInputType.emailAddress),
+            _field(
+              _emailController,
+              'Email',
+              true,
+              keyboardType: TextInputType.emailAddress,
+            ),
             const SizedBox(height: 12),
-            _field(_phoneController, 'Téléphone', true, keyboardType: TextInputType.phone),
+            _field(
+              _phoneController,
+              'Téléphone',
+              true,
+              keyboardType: TextInputType.phone,
+            ),
             const SizedBox(height: 12),
             // Spécialité
             DropdownButtonFormField<String>(

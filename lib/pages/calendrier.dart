@@ -47,8 +47,13 @@ class _CalendrierState extends State<Calendriers> {
         _appointments = appointments;
         _isLoading = false;
       });
-      // Resynchroniser les rappels locaux (5 min avant chaque RDV)
-      AppointmentReminderService().syncReminders(appointments);
+      // Resynchroniser les rappels locaux (2 min avant chaque RDV ;
+      // pour les patients, le message rappelle qu'ils peuvent appeler
+      // ou discuter avec le médecin)
+      AppointmentReminderService().syncReminders(
+        appointments,
+        isPatient: _currentUserRole == 'patient',
+      );
     } catch (e) {
       setState(() {
         _error = e.toString();
@@ -208,7 +213,9 @@ class _CalendrierState extends State<Calendriers> {
           backgroundColor: paid == true ? Colors.green : Colors.orange,
         ),
       );
-      if (paid == true) _loadAppointments();
+      // Recharger dans tous les cas : le statut du RDV peut avoir
+      // changé même si le paiement a échoué ou été annulé.
+      _loadAppointments();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -515,6 +522,7 @@ class _CalendrierState extends State<Calendriers> {
                   child: RefreshIndicator(
                     onRefresh: _loadAppointments,
                     child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -837,6 +845,7 @@ class _CalendrierState extends State<Calendriers> {
           ),
           const SizedBox(width: 8),
           PopupMenuButton<String>(
+            color: Colors.white,
             icon: const Icon(Icons.more_vert, color: Colors.grey),
             onSelected: (value) {
               switch (value) {

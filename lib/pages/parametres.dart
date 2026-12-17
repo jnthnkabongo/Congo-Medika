@@ -136,43 +136,43 @@ class _ParametresState extends State<Parametres> {
               ),
             ),
 
-            GestureDetector(
-              onTap: null,
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  image:
-                      _userData != null &&
-                          _userData!['avatar'] != null &&
-                          _userData!['avatar'].toString().isNotEmpty
-                      ? DecorationImage(
-                          image:
-                              _userData!['avatar'].toString().startsWith(
-                                'data:',
-                              )
-                              ? MemoryImage(
-                                  base64Decode(
-                                    _userData!['avatar'].toString().split(
-                                      ',',
-                                    )[1],
-                                  ),
-                                )
-                              : NetworkImage(_userData!['avatar'].toString()),
-                          fit: BoxFit.cover,
-                        )
-                      : null,
-                ),
-                child:
-                    (_userData == null ||
-                        _userData!['avatar'] == null ||
-                        _userData!['avatar'].toString().isEmpty)
-                    ? const Icon(Icons.person, color: Color(0xFF8D3188))
-                    : null,
-              ),
-            ),
+            // GestureDetector(
+            //   onTap: null,
+            //   child: Container(
+            //     width: 40,
+            //     height: 40,
+            //     decoration: BoxDecoration(
+            //       color: Colors.white,
+            //       borderRadius: BorderRadius.circular(20),
+            //       image:
+            //           _userData != null &&
+            //               _userData!['avatar'] != null &&
+            //               _userData!['avatar'].toString().isNotEmpty
+            //           ? DecorationImage(
+            //               image:
+            //                   _userData!['avatar'].toString().startsWith(
+            //                     'data:',
+            //                   )
+            //                   ? MemoryImage(
+            //                       base64Decode(
+            //                         _userData!['avatar'].toString().split(
+            //                           ',',
+            //                         )[1],
+            //                       ),
+            //                     )
+            //                   : NetworkImage(_userData!['avatar'].toString()),
+            //               fit: BoxFit.cover,
+            //             )
+            //           : null,
+            //     ),
+            //     child:
+            //         (_userData == null ||
+            //             _userData!['avatar'] == null ||
+            //             _userData!['avatar'].toString().isEmpty)
+            //         ? const Icon(Icons.person, color: Color(0xFF8D3188))
+            //         : null,
+            //   ),
+            // ),
           ],
         ),
       ),

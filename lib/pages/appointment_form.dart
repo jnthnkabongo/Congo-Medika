@@ -54,7 +54,13 @@ class _AppointmentFormState extends State<AppointmentForm> {
   String _computeEndTime(String startTime) {
     try {
       final parts = startTime.split(':');
-      final start = DateTime(2000, 1, 1, int.parse(parts[0]), int.parse(parts[1]));
+      final start = DateTime(
+        2000,
+        1,
+        1,
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+      );
       final end = start.add(const Duration(minutes: 15));
       return '${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
     } catch (_) {
@@ -139,7 +145,22 @@ class _AppointmentFormState extends State<AppointmentForm> {
           : DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2030),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              surface: Colors.white,
+              primary: Color(0xFF8D3188),
+              onPrimary: Colors.white,
+              onSurface: Colors.black87,
+            ),
+            dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
+          ),
+          child: child!,
+        );
+      },
     );
+
     if (picked != null) {
       setState(() {
         _appointmentDateController.text =
@@ -152,13 +173,32 @@ class _AppointmentFormState extends State<AppointmentForm> {
     final TimeOfDay? picked = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 9, minute: 0),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              surface: Colors.white,
+              primary: Color(0xFF8D3188),
+              onPrimary: Colors.white,
+              onSurface: Colors.black87,
+            ),
+            dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
+          ),
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+            child: child!,
+          ),
+        );
+      },
     );
+
     if (picked != null) {
       setState(() {
         final timeStr =
-            '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+            '${picked.hour.toString().padLeft(2, '0')}:'
+            '${picked.minute.toString().padLeft(2, '0')}';
+
         _startTimeController.text = timeStr;
-        // La durée est fixe : 15 minutes à partir de l'heure de début
         _endTimeController.text = _computeEndTime(timeStr);
       });
     }
@@ -191,13 +231,14 @@ class _AppointmentFormState extends State<AppointmentForm> {
         // Création : les patients paient AVANT l'enregistrement effectif
         // (le rendez-vous n'est "payé" qu'après confirm SUCCESS côté SasPay).
         // Les autres rôles (admin) gardent la création directe.
-        final userData = await AuthService.getDonneesUser(
-          AuthService.userKey,
-        );
+        final userData = await AuthService.getDonneesUser(AuthService.userKey);
         final role = userData?['role']?.toString() ?? '';
 
         if (role == 'patient') {
+          // Gère sa propre navigation (retour à la liste des RDV) :
+          // ne pas enchaîner sur le pop(true) générique.
           await _createWithPayment();
+          return;
         } else {
           await AppointmentsService.createAppointment(
             doctorId: int.parse(_selectedDoctorId!),
@@ -517,13 +558,19 @@ class _AppointmentFormState extends State<AppointmentForm> {
     );
     if (!mounted) return;
 
-    // Retour direct sur la page Rendez-vous (l'utilisateur y voit
-    // son RDV payé ou impayé avec l'option "Payer" pour réessayer)
+    // Retour sur la page Rendez-vous : en bottom sheet on ferme la
+    // sheet avec `true` pour que la page d'origine recharge sa liste
+    // (succès, échec ou annulation du paiement — le RDV existe déjà
+    // en base, payé ou non). Sinon on repousse une page Calendriers.
     final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const Calendriers()),
-      (route) => route.isFirst,
-    );
+    if (widget.isBottomSheet ?? false) {
+      Navigator.of(context).pop(true);
+    } else {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const Calendriers()),
+        (route) => route.isFirst,
+      );
+    }
     messenger.showSnackBar(
       SnackBar(
         content: Text(
