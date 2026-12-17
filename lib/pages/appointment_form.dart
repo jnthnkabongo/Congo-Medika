@@ -294,7 +294,7 @@ class _AppointmentFormState extends State<AppointmentForm> {
               ),
             ),
             const SizedBox(height: 20),
-            _buildFormContent(),
+            Flexible(child: SingleChildScrollView(child: _buildFormContent())),
           ],
         ),
       );
@@ -463,6 +463,8 @@ class _AppointmentFormState extends State<AppointmentForm> {
                     ),
             ),
           ),
+
+          SizedBox(height: 20),
         ],
       ),
     );
@@ -498,6 +500,7 @@ class _AppointmentFormState extends State<AppointmentForm> {
 
     return DropdownButtonFormField<String>(
       initialValue: _selectedDoctorId,
+      dropdownColor: Colors.white,
       decoration: const InputDecoration(
         labelText: 'Médecin',
         border: OutlineInputBorder(),

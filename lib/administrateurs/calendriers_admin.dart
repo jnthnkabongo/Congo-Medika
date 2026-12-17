@@ -249,8 +249,22 @@ class _CalendriersAdminState extends State<CalendriersAdmin> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) =>
-          AppointmentForm(appointment: appointment, isBottomSheet: true),
+      builder: (context) {
+        final mediaQuery = MediaQuery.of(context);
+        return SingleChildScrollView(
+          padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom + 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  mediaQuery.size.height - mediaQuery.viewInsets.bottom - 80,
+            ),
+            child: AppointmentForm(
+              appointment: appointment,
+              isBottomSheet: true,
+            ),
+          ),
+        );
+      },
     );
     if (result == true) {
       _loadAppointments();
