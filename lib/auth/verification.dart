@@ -4,6 +4,7 @@ import '../pages/main_menu.dart';
 import '../administrateurs/main_menu.dart';
 import 'login.dart';
 import '../services/auth_service.dart';
+import '../widgets/call_notification_manager.dart';
 
 class Verification extends StatefulWidget {
   final String challengeId;
@@ -120,6 +121,11 @@ class _VerificationState extends State<Verification> {
         // Notifier la nouvelle session (verrou biométrique, etc.)
         AuthService.justAuthenticated = true;
         AuthService.sessionEpoch.value++;
+
+        // Connecter les WebSockets (appels/messages) immédiatement :
+        // l'utilisateur vient de revenir de l'app email, on ne peut
+        // pas se permettre d'attendre le poll de 2 secondes.
+        CallNotificationManager.onSessionReady?.call();
       }
 
       if (mounted) {

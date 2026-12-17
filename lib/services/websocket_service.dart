@@ -20,6 +20,13 @@ class WebSocketService {
   bool _messagesAuthRetryUsed = false;
   bool _messagesReconnectInProgress = false;
 
+  // Vrai pendant le handshake : empêche les appels concurrents de
+  // créer des sockets en double (le poll de CallNotificationManager
+  // peut appeler connect/connectWebRTC pendant que la première
+  // tentative est encore en cours).
+  bool _webrtcConnecting = false;
+  bool _messagesConnecting = false;
+
   static String get baseUrl {
     return AppConfig.wsBaseUrl;
   }
@@ -93,10 +100,16 @@ class WebSocketService {
       debugPrint('[WebSocket] Socket messages déjà connecté');
       return;
     }
+    // Une connexion est déjà en vol : ne pas la tuer et la recréer.
+    if (_messagesConnecting) {
+      debugPrint('[WebSocket] Connexion messages déjà en cours');
+      return;
+    }
     if (_socket != null) {
       await disconnect();
     }
 
+    _messagesConnecting = true;
     _socket = socket_io.io(
       baseUrl,
       socket_io.OptionBuilder().setTransports(['websocket']).setAuth({
@@ -105,11 +118,13 @@ class WebSocketService {
     );
 
     _socket!.onConnect((_) {
+      _messagesConnecting = false;
       _messagesAuthRetryUsed = false;
       _connectionController.add(true);
     });
 
     _socket!.onDisconnect((reason) {
+      _messagesConnecting = false;
       _connectionController.add(false);
       // 'io server disconnect' = le serveur a fermé la connexion
       // (token expiré côté gateway). Socket.IO ne retente PAS tout
@@ -126,6 +141,7 @@ class WebSocketService {
     });
 
     _socket!.onConnectError((data) {
+      _messagesConnecting = false;
       debugPrint('[WebSocket] ERREUR connexion messages: $data');
       if (!_messagesAuthRetryUsed && !_messagesReconnectInProgress) {
         _messagesAuthRetryUsed = true;
@@ -171,6 +187,15 @@ class WebSocketService {
         return;
       }
 
+      // Une connexion est déjà en vol : ne pas créer un second socket
+      // (sinon plusieurs connexions simultanées pour le même user
+      // déstabilisent la présence côté backend).
+      if (_webrtcConnecting) {
+        debugPrint('[WebSocket] Connexion WebRTC déjà en cours');
+        return;
+      }
+      _webrtcConnecting = true;
+
       // NB : _webrtcAuthRetryUsed n'est PAS réinitialisé ici — il l'est
       // uniquement sur un onConnect réussi, sinon une reconnexion
       // échouée bouclerait indéfiniment sur le refresh.
@@ -188,6 +213,7 @@ class WebSocketService {
       _webrtcSocket!.onConnect((_) {
         debugPrint('[WebSocket] WebRTC connecté avec succès');
         debugPrint('[WebSocket] Socket ID: ${_webrtcSocket!.id}');
+        _webrtcConnecting = false;
         _webrtcAuthRetryUsed = false;
         if (!completer.isCompleted) {
           completer.complete();
@@ -221,6 +247,7 @@ class WebSocketService {
       });
 
       _webrtcSocket!.onConnectError((data) {
+        _webrtcConnecting = false;
         debugPrint('[WebSocket] ERREUR connexion WebRTC: $data');
         debugPrint('[WebSocket] Détails erreur: ${data.toString()}');
 
@@ -317,6 +344,7 @@ class WebSocketService {
         },
       );
     } catch (e) {
+      _webrtcConnecting = false;
       debugPrint('[WebSocket] ERREUR connectWebRTC: $e');
       rethrow;
     }

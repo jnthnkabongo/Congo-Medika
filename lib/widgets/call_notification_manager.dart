@@ -17,6 +17,10 @@ class CallNotificationManager extends StatefulWidget {
   final Widget child;
   const CallNotificationManager({super.key, required this.child});
 
+  /// Callback invoqué juste après une authentification réussie pour
+  /// connecter les sockets immédiatement, sans attendre le poll.
+  static Future<void> Function()? onSessionReady;
+
   @override
   State<CallNotificationManager> createState() =>
       _CallNotificationManagerState();
@@ -28,12 +32,15 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
   Map<String, dynamic>? _incomingCallData;
   bool _dialogVisible = false;
   bool _callActionInProgress = false;
+  bool _listenersAttached = false;
+  Timer? _connectTimer;
   StreamSubscription? _messageSubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    CallNotificationManager.onSessionReady = _connectIfNeeded;
     _initLocalNotifications();
     _checkAuthAndInitialize();
   }
@@ -48,11 +55,15 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // À la reprise, si un appel attend toujours, afficher la boîte de dialogue
-    if (state == AppLifecycleState.resumed &&
-        _incomingCallData != null &&
-        !_callActionInProgress) {
-      _showCallNotification();
+    // À la reprise (ex. retour de l'app email après récupération du
+    // code de connexion), les sockets ont pu tomber en arrière-plan :
+    // tenter une reconnexion immédiate.
+    if (state == AppLifecycleState.resumed) {
+      _connectIfNeeded();
+      // Si un appel attend toujours, afficher la boîte de dialogue
+      if (_incomingCallData != null && !_callActionInProgress) {
+        _showCallNotification();
+      }
     }
   }
 
@@ -90,39 +101,38 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
   }
 
   Future<void> _checkAuthAndInitialize() async {
-    Timer.periodic(const Duration(seconds: 2), (timer) async {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-
-      if (_webSocketService.isWebRTCConnected) {
-        timer.cancel();
-        return;
-      }
-
-      final accessToken = await AuthService.getToken();
-      if (accessToken != null) {
-        if (_isTokenExpired(accessToken)) {
-          debugPrint(
-            '[CallNotificationManager] Token expiré, tentative de reconnexion...',
-          );
-          await _webSocketService.disconnectWebRTC();
-          await Future.delayed(const Duration(seconds: 1));
-          return;
-        }
-
-        debugPrint(
-          '[CallNotificationManager] Utilisateur authentifié, initialisation...',
-        );
-        await _initializeCallListener();
-        // Ne annuler le timer que si la connexion a réussi,
-        // sinon réessayer à la prochaine itération
-        if (_webSocketService.isWebRTCConnected) {
-          timer.cancel();
-        }
-      }
+    // Poll permanent : bon marché quand tout est connecté (deux
+    // lectures de bool), et resynchronise les sockets dès qu'ils
+    // tombent — y compris après une longue session où le token a
+    // expiré et où Socket.IO ne peut plus se reconnecter seul.
+    _connectTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      _connectIfNeeded();
     });
+  }
+
+  /// Vérifie l'état des sockets et tente (re)connexion si besoin.
+  /// Ne fait aucune I/O quand WebRTC + messages sont connectés.
+  Future<void> _connectIfNeeded() async {
+    if (!mounted) return;
+
+    if (_webSocketService.isWebRTCConnected &&
+        _webSocketService.isConnected) {
+      return;
+    }
+
+    final accessToken = await AuthService.getToken();
+    if (accessToken == null || !mounted) return;
+
+    if (_isTokenExpired(accessToken)) {
+      debugPrint(
+        '[CallNotificationManager] Token expiré, tentative de reconnexion...',
+      );
+      await _webSocketService.disconnectWebRTC();
+      await Future.delayed(const Duration(seconds: 1));
+      return;
+    }
+
+    await _initializeCallListener();
   }
 
   bool _isTokenExpired(String token) {
@@ -157,12 +167,40 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
         return;
       }
 
-      await _webSocketService.connectWebRTC(accessToken);
-      debugPrint('[CallNotificationManager] WebSocket WebRTC connecté');
+      // Socket WebRTC (appels) : un échec ne doit pas empêcher la
+      // connexion du socket messages (chat/notifications).
+      if (!_webSocketService.isWebRTCConnected) {
+        try {
+          await _webSocketService.connectWebRTC(accessToken);
+          debugPrint('[CallNotificationManager] WebSocket WebRTC connecté');
 
-      // Garder le processus vivant en arrière-plan (Android) pour que
-      // le WebSocket continue de recevoir les appels entrants
-      BackgroundService().initAndStart();
+          // Garder le processus vivant en arrière-plan (Android)
+          // pour que le WebSocket reçoive les appels entrants.
+          BackgroundService().initAndStart();
+        } catch (e) {
+          debugPrint(
+            '[CallNotificationManager] ERREUR connexion WebRTC: $e',
+          );
+        }
+      }
+
+      // Socket messages : maintenu connecté en permanence pour que les
+      // notifications de messagerie fonctionnent hors de la page Chats.
+      // connect() est idempotent : ne recrée pas le socket s'il est déjà up.
+      if (!_webSocketService.isConnected) {
+        try {
+          await _webSocketService.connect(accessToken);
+        } catch (e) {
+          debugPrint(
+            '[CallNotificationManager] ERREUR connexion messages: $e',
+          );
+        }
+      }
+
+      // Les listeners sur les streams ne sont attachés qu'une fois :
+      // les souscriptions multiples empileraient les dialogues.
+      if (_listenersAttached) return;
+      _listenersAttached = true;
 
       _webSocketService.onIncomingCall.listen((data) {
         debugPrint('[CallNotificationManager] Appel entrant reçu: $data');
@@ -217,10 +255,6 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
         }
       });
 
-      // Socket messages : maintenu connecté en permanence pour que les
-      // notifications de messagerie fonctionnent hors de la page Chats.
-      // connect() est idempotent : ne recrée pas le socket s'il est déjà up.
-      await _webSocketService.connect(accessToken);
       _messageSubscription = _webSocketService.onMessage.listen((message) {
         _handleIncomingMessage(message);
       });
@@ -552,6 +586,10 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _connectTimer?.cancel();
+    if (CallNotificationManager.onSessionReady == _connectIfNeeded) {
+      CallNotificationManager.onSessionReady = null;
+    }
     _messageSubscription?.cancel();
     CallSoundService().stopRinging();
     CallNotificationService().cancelIncomingCall();
