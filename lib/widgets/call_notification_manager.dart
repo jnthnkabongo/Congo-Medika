@@ -7,7 +7,7 @@ import '../services/websocket_service.dart';
 import '../services/auth_service.dart';
 import '../services/call_sound_service.dart';
 import '../services/call_notification_service.dart';
-import '../services/background_service.dart';
+import '../services/push_notification_service.dart';
 import '../services/teleconsultations_service.dart';
 import '../pages/appel_en_cours.dart';
 import '../pages/chats.dart';
@@ -41,7 +41,13 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     CallNotificationManager.onSessionReady = _connectIfNeeded;
+    PushNotificationService.onCallPushReceived = _connectIfNeeded;
+    PushNotificationService.onNotificationOpened =
+        _handlePushNotificationOpened;
     _initLocalNotifications();
+    // Initialise Firebase Messaging (no-op propre si Firebase
+    // n'est pas configuré sur l'appareil).
+    PushNotificationService().init();
     _checkAuthAndInitialize();
   }
 
@@ -173,10 +179,6 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
         try {
           await _webSocketService.connectWebRTC(accessToken);
           debugPrint('[CallNotificationManager] WebSocket WebRTC connecté');
-
-          // Garder le processus vivant en arrière-plan (Android)
-          // pour que le WebSocket reçoive les appels entrants.
-          BackgroundService().initAndStart();
         } catch (e) {
           debugPrint(
             '[CallNotificationManager] ERREUR connexion WebRTC: $e',
@@ -197,12 +199,21 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
         }
       }
 
+      // Enregistrer le token FCM auprès du backend (idempotent) :
+      // permet au serveur d'envoyer un push quand l'app est fermée.
+      PushNotificationService().registerCurrentToken();
+
       // Les listeners sur les streams ne sont attachés qu'une fois :
       // les souscriptions multiples empileraient les dialogues.
       if (_listenersAttached) return;
       _listenersAttached = true;
 
       _webSocketService.onIncomingCall.listen((data) {
+        // L'utilisateur a déjà accepté/refusé via la notification
+        // pendant que le socket se reconnectait : le backend rejoue
+        // incomingCall à la connexion, il ne faut pas réafficher le
+        // dialogue par-dessus l'écran d'appel.
+        if (_callActionInProgress || _dialogVisible) return;
         debugPrint('[CallNotificationManager] Appel entrant reçu: $data');
         CallSoundService().startRinging();
 
@@ -458,11 +469,35 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
     );
   }
 
+  /// L'utilisateur a ouvert l'app en tapant une notification push FCM
+  /// (chemin iOS, ou filet de sécurité Android). On mémorise les
+  /// données de l'appel et on force la reconnexion des sockets : le
+  /// backend rejoue alors incomingCall si l'appel est encore valide.
+  void _handlePushNotificationOpened(Map<String, dynamic> data) {
+    if (data['type'] != 'incoming_call' || !mounted) return;
+
+    _incomingCallData = Map<String, dynamic>.from(data);
+    CallSoundService().startRinging();
+    CallNotificationService().cancelIncomingCall();
+    _connectIfNeeded();
+
+    // La sonnerie démarre dès la connexion socket (incomingCall rejoué)
+    // ou immédiatement si l'appel est déjà connu.
+    _showCallNotification();
+  }
+
   String _getCallerName() {
     if (_incomingCallData == null) return 'Inconnu';
 
     final callerRole = _incomingCallData!['callerRole'];
+    // Le push FCM envoie callerName ; le WebSocket n'envoie que l'email.
+    final callerName = _incomingCallData!['callerName']?.toString();
+    if (callerName != null && callerName.isNotEmpty) {
+      return callerRole == 'doctor' ? 'Dr. $callerName' : callerName;
+    }
+
     final callerEmail = _incomingCallData!['callerEmail'];
+    if (callerEmail == null) return 'Inconnu';
 
     if (callerRole == 'doctor') {
       return 'Dr. $callerEmail';
@@ -589,6 +624,13 @@ class _CallNotificationManagerState extends State<CallNotificationManager>
     _connectTimer?.cancel();
     if (CallNotificationManager.onSessionReady == _connectIfNeeded) {
       CallNotificationManager.onSessionReady = null;
+    }
+    if (PushNotificationService.onCallPushReceived == _connectIfNeeded) {
+      PushNotificationService.onCallPushReceived = null;
+    }
+    if (PushNotificationService.onNotificationOpened ==
+        _handlePushNotificationOpened) {
+      PushNotificationService.onNotificationOpened = null;
     }
     _messageSubscription?.cancel();
     CallSoundService().stopRinging();

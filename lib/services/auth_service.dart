@@ -352,6 +352,20 @@ class AuthService {
   }
 
   static Future<void> logout() async {
+    // Désenregistrer le token FCM avant de perdre la session :
+    // sinon l'appareil continuerait de recevoir les push de ce compte.
+    try {
+      final headers = await getAuthHeaders();
+      if (headers.containsKey('Authorization')) {
+        await http.delete(
+          Uri.parse('${AppConfig.apiBaseUrl}/api/push/register-token'),
+          headers: headers,
+        );
+      }
+    } catch (_) {
+      // Silencieux : le token invalide sera purgé par FCM de toute façon
+    }
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     await prefs.remove(_refreshTokenKey);

@@ -29,7 +29,7 @@ class CallNotificationService {
     if (_initialized || kIsWeb) return;
 
     final androidSettings = const AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
+      '@mipmap/launched_icon',
     );
     final iosSettings = DarwinInitializationSettings(
       requestAlertPermission: true,

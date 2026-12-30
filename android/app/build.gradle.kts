@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Plugin Google Services (FCM) : appliqué uniquement si
+// google-services.json est présent, pour ne pas casser le build
+// avant la configuration du projet Firebase.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.example.frontend"
     compileSdk = 36

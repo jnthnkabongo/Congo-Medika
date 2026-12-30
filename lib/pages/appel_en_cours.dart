@@ -52,6 +52,10 @@ class _AppelEnCoursState extends State<AppelEnCours> {
   bool _isRenegotiating = false;
   bool _callEstablished = false;
   bool _isVideoNegotiated = false;
+  // Message « correspondant hors ligne » déjà affiché : initiateCall,
+  // callOffer et chaque candidat ICE génèrent chacun une erreur
+  // TARGET_OFFLINE côté backend — on n'en montre qu'une.
+  bool _targetOfflineNotified = false;
   // Vrai après un retour explicite en mode audio en cours d'appel :
   // la m-line vidéo reste dans le SDP mais on force l'UI audio.
   bool _audioOnlyMode = false;
@@ -228,6 +232,8 @@ class _AppelEnCoursState extends State<AppelEnCours> {
       // rappel automatique quand elle se reconnectera
       _webSocketService.onTargetOffline.listen((data) {
         debugPrint('[AppelEnCours] Cible hors ligne: $data');
+        if (_targetOfflineNotified) return;
+        _targetOfflineNotified = true;
         _showError(
           'Le correspondant est hors ligne — vous serez notifié dès qu\'il sera en ligne',
         );

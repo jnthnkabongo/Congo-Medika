@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "684120048747",
+    "project_id": "congo-medika-b9ddb",
+    "storage_bucket": "congo-medika-b9ddb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:684120048747:android:1c4f4440c80fd7a9c01d2e",
+        "android_client_info": {
+          "package_name": "Com.congomedika.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDzXp3alrHOOJsw2DZlhvfgnYxJJYBD5v8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:684120048747:android:012ef4b30433f6dcc01d2e",
+        "android_client_info": {
+          "package_name": "com.example.frontend"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDzXp3alrHOOJsw2DZlhvfgnYxJJYBD5v8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
